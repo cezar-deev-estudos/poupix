@@ -1,6 +1,18 @@
 import { getSupabaseClient } from './client'
 import { Account, CreditCard, Category, Transaction, Goal, OpenFinanceConnection, UserProfile, Tag } from '@/types/finance'
 import { isSameId } from '@/lib/invoiceHelpers'
+import { getAuthMetadataSignature } from './syncDiff'
+
+// Cache em memória do último snapshot de user_metadata enviado ao Auth por usuário
+const lastSyncedAuthMetadataByUser = new Map<string, string>()
+
+export const resetAuthMetadataSyncCache = (userId?: string) => {
+  if (userId) {
+    lastSyncedAuthMetadataByUser.delete(ensureValidUUID(userId))
+  } else {
+    lastSyncedAuthMetadataByUser.clear()
+  }
+}
 
 export interface CloudSyncResult {
   success: boolean
@@ -35,6 +47,8 @@ export const syncAllToSupabase = async (data: {
   transactions: Transaction[]
   goals: Goal[]
   openFinanceConnections: OpenFinanceConnection[]
+}, options?: {
+  forceAuthMetadataSync?: boolean
 }): Promise<CloudSyncResult> => {
   const supabase = getSupabaseClient()
   if (!supabase) {
@@ -111,12 +125,24 @@ export const syncAllToSupabase = async (data: {
       });
 
       if (Object.keys(monthlyMap).length > 0 || Object.keys(nanoMap).length > 0) {
-        await supabase.auth.updateUser({
-          data: {
-            category_monthly_budgets: monthlyMap,
-            category_nano_categories: nanoMap,
+        const authMetadataSig = getAuthMetadataSignature(monthlyMap, nanoMap);
+        const shouldUpdateAuthMetadata =
+          options?.forceAuthMetadataSync ||
+          lastSyncedAuthMetadataByUser.get(userId) !== authMetadataSig;
+
+        if (shouldUpdateAuthMetadata) {
+          const { error: authMetaErr } = await supabase.auth.updateUser({
+            data: {
+              category_monthly_budgets: monthlyMap,
+              category_nano_categories: nanoMap,
+            }
+          });
+          if (authMetaErr) {
+            console.warn('[Supabase Sync] Aviso ao atualizar user_metadata:', authMetaErr.message);
+          } else {
+            lastSyncedAuthMetadataByUser.set(userId, authMetadataSig);
           }
-        }).catch(err => console.warn('[Supabase Sync] Aviso ao atualizar user_metadata:', err));
+        }
       }
     }
 

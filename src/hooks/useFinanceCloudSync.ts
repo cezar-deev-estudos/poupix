@@ -3,7 +3,8 @@
 import { useEffect, useRef, useCallback } from 'react';
 import { User } from '@supabase/supabase-js';
 import { getSupabaseClient } from '@/lib/supabase/client';
-import { fetchAllFromSupabase, syncAllToSupabase } from '@/lib/supabase/syncService';
+import { fetchAllFromSupabase, resetAuthMetadataSyncCache, syncAllToSupabase } from '@/lib/supabase/syncService';
+import { buildTransactionSnapshotMap, getDirtyTransactions, getTransactionSyncSignature } from '@/lib/supabase/syncDiff';
 import { Account, CreditCard, Category, Transaction, Goal, OpenFinanceConnection, UserProfile, Tag } from '@/types/finance';
 
 interface UseFinanceCloudSyncProps {
@@ -58,6 +59,8 @@ export function useFinanceCloudSync({
 
   // Armazena um fingerprint dos últimos dados enviados com sucesso para nunca reenviar dados idênticos
   const lastSyncedFingerprintRef = useRef<string>('');
+  // Mapa de assinatura das transações já confirmadas na nuvem para envio estritamente diferencial
+  const lastSyncedTxSnapshotsRef = useRef<Map<string, string>>(new Map());
 
   // Mantém referência sempre fresca do callback para evitar re-criação de loadCloudData
   const onCloudDataLoadedRef = useRef(onCloudDataLoaded);
@@ -100,6 +103,9 @@ export function useFinanceCloudSync({
       if (!canFetchFromCloud(force)) return;
 
       isApplyingRemoteData.current = true;
+      if (cloudData.transactions) {
+        lastSyncedTxSnapshotsRef.current = buildTransactionSnapshotMap(cloudData.transactions);
+      }
       onCloudDataLoadedRef.current(cloudData, force);
       isFirstSyncDone.current = true;
       lastSyncTimestampRef.current = Date.now();
@@ -127,6 +133,9 @@ export function useFinanceCloudSync({
   useEffect(() => {
     if (!user) {
       isFirstSyncDone.current = false;
+      lastSyncedFingerprintRef.current = '';
+      lastSyncedTxSnapshotsRef.current.clear();
+      resetAuthMetadataSyncCache();
       return;
     }
 
@@ -195,12 +204,20 @@ export function useFinanceCloudSync({
     if (isApplyingRemoteData.current) return;
 
     // Gera um resumo completo e leve (fingerprint) dos dados locais para saber se realmente mudou algo
-    const categoriesBudgetSummary = categories
-      .map(c => `${c.id}:${c.budgetLimit || 0}:${JSON.stringify(c.monthlyBudgets || {})}:${JSON.stringify(c.nanoCategories || [])}`)
+    const accountsSummary = accounts
+      .map(a => `${a.id}:${a.name}:${a.balance}:${a.initialBalance}:${a.includeInTotal ? '1' : '0'}:${a.isArchived ? '1' : '0'}`)
       .join(';');
-    const totalTransactionsAmount = transactions.reduce((acc, t) => acc + (t.amount || 0), 0);
-    const transactionsChecksum = transactions.map(t => `${t.id}:${t.amount}:${t.paid}:${t.date}`).join(';');
-    const currentFingerprint = `${accounts.length}-${creditCards.length}-${categories.length}-${tags.length}-${transactions.length}-${goals.length}-${openFinanceConnections.length}-${categoriesBudgetSummary}-${totalTransactionsAmount}-${transactionsChecksum}`;
+    const cardsSummary = creditCards
+      .map(c => `${c.id}:${c.name}:${c.limit}:${c.closingDay}:${c.dueDay}:${JSON.stringify(c.manualInvoiceStatus || {})}:${c.isArchived ? '1' : '0'}`)
+      .join(';');
+    const categoriesBudgetSummary = categories
+      .map(c => `${c.id}:${c.name}:${c.budgetLimit || 0}:${c.targetRevenuePercentage ?? ''}:${c.isArchived ? '1' : '0'}:${JSON.stringify(c.monthlyBudgets || {})}:${JSON.stringify(c.nanoCategories || [])}`)
+      .join(';');
+    const transactionsChecksum = transactions.map(getTransactionSyncSignature).join(';');
+    const goalsSummary = goals
+      .map(g => `${g.id}:${g.name}:${g.targetAmount}:${g.currentAmount}:${g.completed ? '1' : '0'}`)
+      .join(';');
+    const currentFingerprint = `${accountsSummary}|${cardsSummary}|${categoriesBudgetSummary}|${tags.length}|${transactionsChecksum}|${goalsSummary}|${openFinanceConnections.length}`;
 
     // Se o fingerprint for idêntico ao último sincronizado com sucesso, não faz nada
     if (lastSyncedFingerprintRef.current === currentFingerprint) {
@@ -247,21 +264,30 @@ export function useFinanceCloudSync({
       isSyncingToCloud.current = true;
       syncHistoryTimestampsRef.current.push(Date.now());
       try {
-        await syncAllToSupabase({
+        // Envia apenas as transações novas ou efetivamente alteradas desde o último sync confirmado
+        const dirtyTransactions = getDirtyTransactions(transactions, lastSyncedTxSnapshotsRef.current);
+
+        const result = await syncAllToSupabase({
           currentUser,
           accounts,
           creditCards,
           categories,
           tags,
-          transactions,
+          transactions: dirtyTransactions,
           goals,
           openFinanceConnections,
         });
-        lastSyncTimestampRef.current = Date.now();
-        lastSyncedFingerprintRef.current = currentFingerprint;
-        // Cooldown de 15s após envio para impedir qualquer re-fetch de eco imediato
-        blockRemoteFetchUntilRef.current = Date.now() + 15000;
-        console.log('[CloudSync] Dados sincronizados com a nuvem com sucesso');
+
+        if (result.success) {
+          lastSyncTimestampRef.current = Date.now();
+          lastSyncedFingerprintRef.current = currentFingerprint;
+          lastSyncedTxSnapshotsRef.current = buildTransactionSnapshotMap(transactions);
+          // Cooldown de 15s após envio para impedir qualquer re-fetch de eco imediato
+          blockRemoteFetchUntilRef.current = Date.now() + 15000;
+          console.log(`[CloudSync] Dados sincronizados com a nuvem com sucesso (${dirtyTransactions.length} transações enviadas)`);
+        } else {
+          console.warn('[CloudSync] Sincronização retornou erro; snapshot preservado para nova tentativa:', result.error || result.message);
+        }
       } catch (err) {
         console.error('[CloudSync] Falha no auto-sync:', err);
       } finally {
