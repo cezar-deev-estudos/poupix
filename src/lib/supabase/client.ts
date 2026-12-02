@@ -1,5 +1,6 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js'
 import { Database } from './types'
+import { monitoredSupabaseFetch } from './supabaseMonitor'
 
 let cachedClient: SupabaseClient<Database> | null = null
 let cachedUrl = ''
@@ -40,7 +41,10 @@ export const getSupabaseClient = (): SupabaseClient<Database> | null => {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
-      }
+      },
+      global: {
+        fetch: monitoredSupabaseFetch,
+      },
     })
     cachedUrl = url
     cachedKey = anonKey

@@ -22,6 +22,7 @@ import {
   LogOut,
   Sparkles,
   KeyRound,
+  Activity,
 } from 'lucide-react';
 import { ActiveTab } from './Sidebar';
 import { useFinance } from '@/context/FinanceContext';
@@ -119,6 +120,13 @@ export const MobileMoreDrawer: React.FC<MobileMoreDrawerProps> = ({
       icon: <Users className="w-5 h-5 text-blue-400" />,
       color: 'bg-blue-500/10 border-blue-500/20',
       desc: 'Gerenciar membros da família e acessos',
+    },
+    {
+      id: 'monitoring',
+      label: 'Monitoramento',
+      icon: <Activity className="w-5 h-5 text-sky-400" />,
+      color: 'bg-sky-500/10 border-sky-500/20',
+      desc: 'Consumo, tráfego e raio-X real do Supabase',
     },
     {
       id: 'settings',

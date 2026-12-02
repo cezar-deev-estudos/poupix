@@ -23,6 +23,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   KeyRound,
+  Activity,
 } from 'lucide-react';
 import { MonthSelector } from './MonthSelector';
 import { useFinance } from '@/context/FinanceContext';
@@ -30,7 +31,7 @@ import { useAuth } from '@/context/AuthContext';
 import { MobileMoreDrawer } from './MobileMoreDrawer';
 import { MobileSpeedDial } from './MobileSpeedDial';
 
-export type ActiveTab = 'dashboard' | 'transactions' | 'cards' | 'accounts' | 'budgets' | 'goals' | 'tags' | 'projections' | 'openfinance' | 'reports' | 'vault' | 'users' | 'settings' | 'monthly-balance' | 'pending-alerts';
+export type ActiveTab = 'dashboard' | 'transactions' | 'cards' | 'accounts' | 'budgets' | 'goals' | 'tags' | 'projections' | 'openfinance' | 'reports' | 'vault' | 'users' | 'monitoring' | 'settings' | 'monthly-balance' | 'pending-alerts';
 
 interface SidebarProps {
   activeTab: ActiveTab;
@@ -70,6 +71,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'reports', label: 'Relatórios', icon: <ArrowLeftRight className="w-4 h-4 text-teal-400" /> },
     { id: 'vault', label: 'Cofre de Senhas', icon: <KeyRound className="w-4 h-4 text-emerald-400" /> },
     { id: 'users', label: 'Usuários & Perfis', icon: <Users className="w-4 h-4 text-cyan-400" /> },
+    { id: 'monitoring', label: 'Monitoramento', icon: <Activity className="w-4 h-4 text-sky-400" /> },
   ];
 
   return (

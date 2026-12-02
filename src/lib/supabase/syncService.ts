@@ -2,6 +2,7 @@ import { getSupabaseClient } from './client'
 import { Account, CreditCard, Category, Transaction, Goal, OpenFinanceConnection, UserProfile, Tag } from '@/types/finance'
 import { isSameId } from '@/lib/invoiceHelpers'
 import { getAuthMetadataSignature } from './syncDiff'
+import { MonitorThresholds } from './supabaseMonitor'
 
 // Cache em memória do último snapshot de user_metadata enviado ao Auth por usuário
 const lastSyncedAuthMetadataByUser = new Map<string, string>()
@@ -688,6 +689,7 @@ export interface UserPreferencesRecord {
   app_lock_timeout_minutes?: number;
   last_active_tab?: string;
   last_active_report_subtab?: string;
+  monitor_thresholds?: MonitorThresholds;
 }
 
 export const loadUserPreferencesFromSupabase = async (

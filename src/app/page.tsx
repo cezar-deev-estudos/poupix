@@ -25,6 +25,7 @@ import { ReportsView } from '@/components/reports/ReportsView';
 import { VaultView } from '@/components/vault/VaultView';
 import { SettingsView } from '@/components/settings/SettingsView';
 import { UsersManagementView } from '@/components/users/UsersManagementView';
+import { MonitoringView } from '@/components/monitoring/MonitoringView';
 import { TransactionModal, TransactionFlowType } from '@/components/transactions/modal/TransactionModal';
 import { BankStatementImporterModal } from '@/components/importer/BankStatementImporterModal';
 import { AlertsDrawer } from '@/components/alerts/AlertsDrawer';
@@ -54,7 +55,7 @@ function DashboardContent() {
       const cached = (sessionStorage.getItem('poupix_last_active_tab') || localStorage.getItem('poupix_last_active_tab')) as ActiveTab | null;
       if (cached && [
         'dashboard', 'transactions', 'cards', 'accounts', 'budgets', 'goals',
-        'tags', 'projections', 'openfinance', 'reports', 'vault', 'users', 'settings',
+        'tags', 'projections', 'openfinance', 'reports', 'vault', 'users', 'monitoring', 'settings',
         'monthly-balance', 'pending-alerts'
       ].includes(cached)) {
         return cached;
@@ -85,7 +86,7 @@ function DashboardContent() {
         const savedTab = prefs.last_active_tab as ActiveTab;
         if ([
           'dashboard', 'transactions', 'cards', 'accounts', 'budgets', 'goals',
-          'tags', 'projections', 'openfinance', 'reports', 'users', 'settings',
+          'tags', 'projections', 'openfinance', 'reports', 'vault', 'users', 'monitoring', 'settings',
           'monthly-balance', 'pending-alerts'
         ].includes(savedTab)) {
           setActiveTabState(savedTab);
@@ -288,6 +289,7 @@ function DashboardContent() {
               {activeTab === 'openfinance' && 'Hub Open Finance'}
               {activeTab === 'reports' && 'Relatórios & Exportação'}
               {activeTab === 'users' && 'Usuários & Perfis'}
+              {activeTab === 'monitoring' && 'Monitoramento'}
               {activeTab === 'settings' && 'Configurações do Sistema'}
             </h2>
             <p className="text-xs text-slate-400">Gerenciamento financeiro pessoal em tempo real</p>
@@ -557,6 +559,7 @@ function DashboardContent() {
         )}
         {activeTab === 'vault' && <VaultView />}
         {activeTab === 'users' && <UsersManagementView />}
+        {activeTab === 'monitoring' && <MonitoringView />}
         {activeTab === 'settings' && <SettingsView />}
         {activeTab === 'monthly-balance' && (
           <>
