@@ -1009,8 +1009,13 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         },
         updateCategory: (id, up) => {
           entityManager.updateCategory(id, up, setCategories);
+          notifyDirectMutation();
           setCategories(prev => {
-            if (up.monthlyBudgets !== undefined || up.nanoCategories !== undefined) {
+            if (
+              up.monthlyBudgets !== undefined ||
+              up.nanoCategories !== undefined ||
+              up.targetRevenuePercentage !== undefined
+            ) {
               persistMonthlyBudgetsToCloud(prev);
             }
             return [...prev];
