@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Category, Transaction, Account, CreditCard, NanoCategory } from '@/types/finance';
 import { formatCurrency, formatDateBR } from '@/lib/utils';
 import { getTransactionInvoicePeriod } from '@/lib/invoiceHelpers';
+import { findBestMatchingNano } from '@/lib/decreasingExpenses';
 import { ChevronDown, ChevronRight, CreditCard as CreditCardIcon, Check, Plus, Tag } from 'lucide-react';
 
 interface SubcategoryNanoGroupListProps {
@@ -195,26 +196,23 @@ export const SubcategoryNanoGroupList: React.FC<SubcategoryNanoGroupListProps> =
     );
   }
 
-  // Agrupamento por Nano-Categorias
-  // Faz match por: exato, prefixo ("Pão - Padaria"), ou contém a palavra
-  const matchesNano = (desc: string, nanoName: string) => {
-    const d = desc.trim().toLowerCase();
-    const n = nanoName.trim().toLowerCase();
-    if (!d || !n) return false;
-    return d === n || d.startsWith(n + ' ') || d.startsWith(n + '-') || d.startsWith(n + '/');
-  };
-
+  // Agrupamento por Nano-Categorias usando o matcher de maior especificidade
+  // (prioriza tag exata > descrição/notes exata mais longa > prefixo mais específico)
   const assignedTxIds = new Set<string>();
+  const matchedByNanoId = new Map<string, Transaction[]>();
+  nanos.forEach(n => matchedByNanoId.set(n.id, []));
+
+  transactions.forEach(tx => {
+    const bestNano = findBestMatchingNano(tx, nanos);
+    if (bestNano) {
+      assignedTxIds.add(tx.id);
+      const list = matchedByNanoId.get(bestNano.id);
+      if (list) list.push(tx);
+    }
+  });
 
   const nanoGroups = nanos.map(nano => {
-    const matched = transactions.filter(tx => {
-      if (assignedTxIds.has(tx.id)) return false;
-      if (matchesNano(tx.description, nano.name)) {
-        assignedTxIds.add(tx.id);
-        return true;
-      }
-      return false;
-    });
+    const matched = matchedByNanoId.get(nano.id) || [];
 
     // Se o grupo possuir despesa decrescente prevista, o valor total do grupo
     // representa a reserva inicial definida (ou o total consumido caso os gastos reais ultrapassem o teto previsto)
@@ -273,8 +271,8 @@ export const SubcategoryNanoGroupList: React.FC<SubcategoryNanoGroupListProps> =
                 hasTxs ? 'cursor-pointer hover:bg-slate-900/60' : 'opacity-70'
               }`}
             >
-              {/* Bloco Esquerdo: Chevron + Ponto + Nome + Quantidade + Teto (largura padronizada) */}
-              <div className="flex items-center gap-1.5 min-w-0 md:w-56 lg:w-64 shrink-0">
+              {/* Bloco Esquerdo: Chevron + Ponto + Nome + Plano abaixo (largura compacta para dar espaço à barra) */}
+              <div className="flex items-center gap-1.5 min-w-0 md:w-36 lg:w-40 shrink-0">
                 {hasTxs ? (
                   <button
                     type="button"
@@ -290,30 +288,56 @@ export const SubcategoryNanoGroupList: React.FC<SubcategoryNanoGroupListProps> =
                   <div className="w-3.5 h-3.5 shrink-0" />
                 )}
 
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-                <span className="font-semibold text-slate-200 truncate">{group.nano.name}</span>
-                <span className="text-[10px] text-slate-400 font-normal shrink-0">
-                  ({group.transactions.length}x)
-                </span>
-
-                {group.budget > 0 && (
-                  <span className="text-[10px] text-slate-400 font-normal hidden sm:inline shrink-0">
-                    • Teto: {formatCurrency(group.budget)}
-                  </span>
-                )}
+                <div className="min-w-0 flex flex-col">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                    <span className="font-semibold text-slate-200 truncate">{group.nano.name}</span>
+                  </div>
+                  {group.budget > 0 && (
+                    <div className="flex items-center gap-1 text-[10px] text-slate-400 font-normal pl-3 mt-0.5 truncate">
+                      <span className="truncate">Plano: {formatCurrency(group.budget)}</span>
+                    </div>
+                  )}
+                </div>
               </div>
 
-              {/* Bloco Central: Barra de Progresso reduzida para a metade no modo 1 coluna (w-1/2 ml-auto) e tamanho total no modo 2 colunas (w-full) */}
+              {/* Bloco Central: Barra de Progresso com 75% (w-3/4 ml-auto) no modo 1 coluna e 100% no modo 2 colunas */}
               <div className="flex-1 w-full md:w-auto min-w-0 hidden sm:block">
-                <div className={layoutColumns === '2col' ? 'w-full' : 'w-1/2 ml-auto'}>
+                <div className={layoutColumns === '2col' ? 'w-full' : 'w-3/4 ml-auto'}>
                   {group.budget > 0 ? (
-                    <div className="w-full bg-slate-900 h-1.5 rounded-full overflow-hidden border border-slate-800">
-                      <div
-                        className={`h-full rounded-full transition-all ${
-                          group.percent > 100 ? 'bg-rose-500' : 'bg-emerald-400'
-                        }`}
-                        style={{ width: `${Math.min(100, group.percent)}%` }}
-                      />
+                    <div className="space-y-0.5">
+                      <div className="flex justify-end items-center gap-1">
+                        <span
+                          className={`text-[10px] font-medium tabular-nums leading-none ${
+                            group.isOver
+                              ? 'text-rose-400'
+                              : group.percent > 0
+                                ? 'text-emerald-400'
+                                : 'text-slate-400'
+                          }`}
+                        >
+                          {group.percent.toFixed(0)}%
+                        </span>
+                        {Math.abs(group.budget - group.totalSpent) > 0.009 && (
+                          <span
+                            className={`text-[10px] font-normal tabular-nums leading-none ${
+                              group.isOver ? 'text-rose-400/80' : 'text-sky-400/80'
+                            }`}
+                          >
+                            ({group.isOver
+                              ? `+${formatCurrency(group.totalSpent - group.budget)}`
+                              : formatCurrency(group.budget - group.totalSpent)})
+                          </span>
+                        )}
+                      </div>
+                      <div className="w-full bg-sky-500/25 h-1.5 rounded-full overflow-hidden border border-sky-500/40">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            group.percent > 100 ? 'bg-rose-500' : 'bg-emerald-400'
+                          }`}
+                          style={{ width: `${Math.min(100, group.percent)}%` }}
+                        />
+                      </div>
                     </div>
                   ) : (
                     <div className="w-full h-1.5" />

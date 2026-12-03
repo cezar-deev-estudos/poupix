@@ -1,4 +1,4 @@
-import { Category, CreditCard, Transaction } from '@/types/finance';
+import { Category, CreditCard, NanoCategory, Transaction } from '@/types/finance';
 import { getTransactionInvoicePeriod } from './invoiceHelpers';
 
 /**
@@ -26,11 +26,62 @@ export function getTransactionBudgetPeriod(
 }
 
 /**
+ * Seleciona a melhor nano-categoria correspondente para uma transação, priorizando:
+ * 1. Tag exata correspondente ao nome de uma nano-categoria (mais longa primeiro em caso de empate);
+ * 2. Descrição exatamente igual ao nome da nano-categoria;
+ * 3. Prefixo mais específico (nomes mais longos avaliados antes de nomes mais curtos,
+ *    evitando que "Uber" capture "Uber - Aline Trabalho").
+ */
+export function findBestMatchingNano(
+  tx: Pick<Transaction, 'description' | 'tags' | 'notes'>,
+  nanos: NanoCategory[] = []
+): NanoCategory | null {
+  if (!nanos || nanos.length === 0) return null;
+
+  // Ordena do nome mais específico (mais longo) para o mais curto
+  const sortedBySpecificity = [...nanos].sort(
+    (a, b) => normalizeKey(b.name).length - normalizeKey(a.name).length
+  );
+
+  // 1. Correspondência exata por tag
+  if (tx.tags && tx.tags.length > 0) {
+    const normalizedTags = new Set(tx.tags.map(t => normalizeKey(t)).filter(Boolean));
+    const tagMatch = sortedBySpecificity.find(n => normalizedTags.has(normalizeKey(n.name)));
+    if (tagMatch) return tagMatch;
+  }
+
+  const desc = normalizeKey(tx.description);
+  const notes = normalizeKey(tx.notes);
+
+  // 2. Correspondência exata pela descrição ou pelas observações (sempre priorizando o nome mais longo/específico)
+  const exactMatch = sortedBySpecificity.find(n => {
+    const nName = normalizeKey(n.name);
+    if (!nName) return false;
+    return desc === nName || notes === nName;
+  });
+  if (exactMatch) return exactMatch;
+
+  // 3. Correspondência por prefixo mais específico (descrição ou observações)
+  const prefixMatch = sortedBySpecificity.find(n => {
+    const nName = normalizeKey(n.name);
+    if (!nName) return false;
+    const matchText = (text: string) =>
+      Boolean(text) &&
+      (text.startsWith(nName + ' ') ||
+        text.startsWith(nName + '-') ||
+        text.startsWith(nName + '/'));
+    return matchText(desc) || matchText(notes);
+  });
+
+  return prefixMatch || null;
+}
+
+/**
  * Localiza o nanoName associado a uma transação.
  * A correspondência de nanoTag é feita quando:
  * 1. Uma das tags da transação corresponde exatamente ao nome de uma nano-categoria da subcategoria.
- * 2. OU a descrição da transação começa com o nome da nano-categoria da subcategoria (ou bate exatamente).
- * 3. OU (se não houver subcategoria carregada) bate com a descrição limpa.
+ * 2. OU a descrição da transação corresponde exatamente ou começa pelo nome mais específico da nano-categoria.
+ * 3. OU (se não houver subcategoria/nano carregada) retorna a descrição limpa.
  */
 export function getMatchingNanoName(
   tx: Transaction,
@@ -39,31 +90,10 @@ export function getMatchingNanoName(
   const sub = subcategories.find(c => c.id === tx.categoryId);
   const nanos = sub?.nanoCategories || [];
 
-  // 1. Checar se alguma tag da transação é o nome de uma nano da subcategoria
-  if (tx.tags && tx.tags.length > 0 && nanos.length > 0) {
-    for (const tag of tx.tags) {
-      const normalizedTag = normalizeKey(tag);
-      const matchedNano = nanos.find(n => normalizeKey(n.name) === normalizedTag);
-      if (matchedNano) {
-        return normalizeKey(matchedNano.name);
-      }
-    }
-  }
-
-  // 2. Checar correspondência por nano na descrição da subcategoria
   if (nanos.length > 0) {
-    const desc = normalizeKey(tx.description);
-    const matchedNano = nanos.find(n => {
-      const nName = normalizeKey(n.name);
-      return (
-        desc === nName ||
-        desc.startsWith(nName + ' ') ||
-        desc.startsWith(nName + '-') ||
-        desc.startsWith(nName + '/')
-      );
-    });
-    if (matchedNano) {
-      return normalizeKey(matchedNano.name);
+    const bestMatch = findBestMatchingNano(tx, nanos);
+    if (bestMatch) {
+      return normalizeKey(bestMatch.name);
     }
   }
 

@@ -904,9 +904,7 @@ export const BudgetsView: React.FC = () => {
                               <h3 className="font-bold text-white text-sm truncate">{cat.name}</h3>
                             </div>
                             <div className="flex items-center gap-1.5 text-[11px] text-slate-400 mt-0.5 truncate">
-                              {/* No mobile exibe 'Previsto:' e no desktop 'Teto:' */}
-                              <span className="md:hidden">Previsto:</span>
-                              <span className="hidden md:inline">Teto:</span>
+                              <span>Plano:</span>
                               <button
                                 type="button"
                                 onClick={() => handleOpenEdit(cat)}
@@ -992,7 +990,7 @@ export const BudgetsView: React.FC = () => {
                       <div className="flex-1 space-y-1.5 min-w-0">
                         <div className="flex items-center justify-between text-xs">
                           <span className="text-slate-400 flex items-center gap-1 flex-wrap">
-                            <span>Gasto Total:</span>
+                            <span>Previsto:</span>
                             <strong className="text-white">{formatCurrency(totalSpent)}</strong>
                             {excessAmount > 0 && (
                               <span className="text-rose-400 font-bold ml-0.5">
@@ -1000,14 +998,25 @@ export const BudgetsView: React.FC = () => {
                               </span>
                             )}
                           </span>
-                          <span className={`font-semibold shrink-0 ml-2 ${isOverBudget ? 'text-rose-400 flex items-center gap-1' : 'text-slate-300'}`}>
+                          <span className={`font-semibold shrink-0 ml-2 flex items-center gap-1 ${
+                            isOverBudget
+                              ? 'text-rose-400'
+                              : percentage > 0
+                                ? 'text-emerald-400'
+                                : 'text-slate-400'
+                          }`}>
                             {isOverBudget && <AlertTriangle className="w-3.5 h-3.5" />}
-                            {budget > 0 ? `${percentage.toFixed(0)}%` : '-'}
+                            <span>{budget > 0 ? `${percentage.toFixed(0)}%` : '-'}</span>
+                            {budget > 0 && budget - totalSpent > 0.009 && (
+                              <span className="text-[10px] font-normal text-sky-400/80 tabular-nums">
+                                ({formatCurrency(budget - totalSpent)})
+                              </span>
+                            )}
                           </span>
                         </div>
 
                         {budget > 0 && (
-                          <div className="w-full bg-slate-950 h-2.5 rounded-full overflow-hidden p-0.5 border border-slate-800">
+                          <div className="w-full bg-sky-500/25 h-2.5 rounded-full overflow-hidden p-0.5 border border-sky-500/40">
                             <div
                               className={`h-full rounded-full transition-all ${
                                 percentage > 150
@@ -1115,11 +1124,11 @@ export const BudgetsView: React.FC = () => {
                                 }`}
                               >
                                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 md:gap-3">
-                                  {/* Bloco Esquerdo: Chevron (se houver transações) + Drag/Move + Cor + Nome + Teto com largura responsiva ao modo de colunas */}
+                                  {/* Bloco Esquerdo: Chevron (se houver transações) + Drag/Move + Cor + Nome + Plano abaixo */}
                                   <div className={`flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0 ${
                                     layoutColumns === '1col'
-                                      ? 'md:w-72 lg:w-80'
-                                      : 'md:w-56 lg:w-64'
+                                      ? 'md:w-48 lg:w-52'
+                                      : 'md:w-40 lg:w-44'
                                   }`}>
                                     {/* Seta/Chevron para expandir os itens da subcategoria */}
                                     {subTransactions.length > 0 ? (
@@ -1198,54 +1207,84 @@ export const BudgetsView: React.FC = () => {
                                       <GripVertical className="w-3.5 h-3.5" />
                                     </div>
 
-                                    <div
-                                      className="w-2.5 h-2.5 rounded-full shrink-0 group-hover:scale-125 transition-transform"
-                                      style={{ backgroundColor: sub.color }}
-                                    />
-                                    <span className="font-medium text-slate-300 group-hover:text-white transition-colors truncate">
-                                      {sub.name}
-                                    </span>
-                                    {subBudget > 0 ? (
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          handleOpenEdit(sub);
-                                        }}
-                                        className="text-[10px] text-slate-400 hover:text-emerald-400 font-normal shrink-0 transition-colors"
-                                        title="Clique para editar teto da subcategoria"
-                                      >
-                                        ({formatCurrency(subBudget)})
-                                      </button>
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          handleOpenEdit(sub);
-                                        }}
-                                        className="text-[10px] text-slate-600 hover:text-emerald-400 font-normal shrink-0 transition-colors"
-                                        title="Definir teto para esta subcategoria"
-                                      >
-                                        + teto
-                                      </button>
-                                    )}
+                                    <div className="min-w-0 flex flex-col">
+                                      <div className="flex items-center gap-1.5 min-w-0">
+                                        <div
+                                          className="w-2.5 h-2.5 rounded-full shrink-0 group-hover:scale-125 transition-transform"
+                                          style={{ backgroundColor: sub.color }}
+                                        />
+                                        <span className="font-medium text-slate-300 group-hover:text-white transition-colors truncate">
+                                          {sub.name}
+                                        </span>
+                                      </div>
+                                      <div className="pl-4 mt-0.5 flex items-center">
+                                        {subBudget > 0 ? (
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              handleOpenEdit(sub);
+                                            }}
+                                            className="text-[10px] text-slate-400 hover:text-emerald-400 font-normal truncate transition-colors cursor-pointer"
+                                            title="Clique para editar plano da subcategoria"
+                                          >
+                                            Plano: {formatCurrency(subBudget)}
+                                          </button>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              handleOpenEdit(sub);
+                                            }}
+                                            className="text-[10px] text-slate-600 hover:text-emerald-400 font-normal shrink-0 transition-colors cursor-pointer"
+                                            title="Definir plano para esta subcategoria"
+                                          >
+                                            + plano
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
                                   </div>
 
-                                  {/* Bloco Central: Barra de Progresso no Desktop alinhada */}
+                                  {/* Bloco Central: Barra de Progresso no Desktop alinhada com porcentagem discreta */}
                                   <div className="flex-1 w-full md:w-auto min-w-0">
                                     {subBudget > 0 ? (
-                                      <div className="w-full bg-slate-900 h-1.5 rounded-full overflow-hidden p-0.2 border border-slate-800">
-                                        <div
-                                          className={`h-full rounded-full transition-all ${
-                                            subPercent > 150
-                                              ? 'bg-rose-500'
-                                              : subPercent > 100
-                                              ? 'bg-amber-400'
-                                              : 'bg-emerald-400'
-                                          }`}
-                                          style={{ width: `${Math.min(100, subPercent)}%` }}
-                                        />
+                                      <div className="space-y-0.5">
+                                        <div className="flex justify-end items-center gap-1">
+                                          <span
+                                            className={`text-[10px] font-medium tabular-nums leading-none ${
+                                              isSubOver
+                                                ? 'text-rose-400'
+                                                : subPercent > 0
+                                                  ? 'text-emerald-400'
+                                                  : 'text-slate-400'
+                                            }`}
+                                          >
+                                            {subPercent.toFixed(0)}%
+                                          </span>
+                                          {Math.abs(subBudget - subSpent) > 0.009 && (
+                                            <span
+                                              className={`text-[10px] font-normal tabular-nums leading-none ${
+                                                isSubOver ? 'text-rose-400/80' : 'text-sky-400/80'
+                                              }`}
+                                            >
+                                              ({isSubOver ? `+${formatCurrency(subSpent - subBudget)}` : formatCurrency(subBudget - subSpent)})
+                                            </span>
+                                          )}
+                                        </div>
+                                        <div className="w-full bg-sky-500/25 h-1.5 rounded-full overflow-hidden p-0.2 border border-sky-500/40">
+                                          <div
+                                            className={`h-full rounded-full transition-all ${
+                                              subPercent > 150
+                                                ? 'bg-rose-500'
+                                                : subPercent > 100
+                                                ? 'bg-amber-400'
+                                                : 'bg-emerald-400'
+                                            }`}
+                                            style={{ width: `${Math.min(100, subPercent)}%` }}
+                                          />
+                                        </div>
                                       </div>
                                     ) : (
                                       <div className="w-full h-1.5" />
@@ -1628,7 +1667,7 @@ export const BudgetsView: React.FC = () => {
                                   <span className="font-semibold text-slate-200 text-xs truncate">{sub.name}</span>
                                   {sub.budgetLimit && sub.budgetLimit > 0 && (
                                     <span className="text-[10px] text-slate-400 font-normal shrink-0">
-                                      • Teto: {formatCurrency(sub.budgetLimit)}
+                                      • Plano: {formatCurrency(sub.budgetLimit)}
                                     </span>
                                   )}
                                 </div>
@@ -1819,7 +1858,7 @@ export const BudgetsView: React.FC = () => {
                           className="w-4 h-4 rounded text-purple-500 bg-slate-950 border-slate-700 focus:ring-purple-500 cursor-pointer"
                         />
                         <span className="text-xs font-semibold text-white">
-                          Teto Previsto {getMonthName(selectedMonth)}/{selectedYear}
+                          Plano
                         </span>
                       </label>
                       <div className="flex items-center gap-2">
