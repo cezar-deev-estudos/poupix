@@ -231,15 +231,24 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
     const monthlyInvestmentTotals: number[] = Array(12).fill(0);
     const catMonthTotals: Record<string, number[]> = {};
     const nanoMonthTotals: Record<string, Record<string, number[]>> = {};
+    const catMonthPaidStatus: Record<string, { count: number; unpaid: number }[]> = {};
+    const nanoMonthPaidStatus: Record<string, Record<string, { count: number; unpaid: number }[]>> = {};
+
+    const createEmptyPaidStatus = () => Array.from({ length: 12 }, () => ({ count: 0, unpaid: 0 }));
 
     activeCategories.forEach(c => {
       catMonthTotals[c.id] = Array(12).fill(0);
+      catMonthPaidStatus[c.id] = createEmptyPaidStatus();
       if (c.parentId && c.nanoCategories && c.nanoCategories.length > 0) {
         nanoMonthTotals[c.id] = {};
+        nanoMonthPaidStatus[c.id] = {};
         c.nanoCategories.forEach(nano => {
-          nanoMonthTotals[c.id][normalizeKey(nano.name)] = Array(12).fill(0);
+          const nKey = normalizeKey(nano.name);
+          nanoMonthTotals[c.id][nKey] = Array(12).fill(0);
+          nanoMonthPaidStatus[c.id][nKey] = createEmptyPaidStatus();
         });
         nanoMonthTotals[c.id]['_others'] = Array(12).fill(0);
+        nanoMonthPaidStatus[c.id]['_others'] = createEmptyPaidStatus();
       }
     });
 
@@ -251,12 +260,14 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
 
       let txYear = 0;
       let txMonth = -1;
+      let isEffectivelyPaid = Boolean(tx.paid);
 
       if (tx.creditCardId) {
         const card = creditCards.find(c => isSameId(c.id, tx.creditCardId));
         const invoicePeriod = getTransactionInvoicePeriod(tx, card);
         txYear = invoicePeriod.year;
         txMonth = invoicePeriod.month;
+        isEffectivelyPaid = Boolean(tx.paid) || Boolean(card?.manualInvoiceStatus?.[invoicePeriod.periodKey] === 'paid');
       } else if (tx.date) {
         const [yStr, mStr] = tx.date.split('-');
         txYear = parseInt(yStr, 10);
@@ -281,6 +292,12 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
       if (catMonthTotals[targetCatId]) {
         catMonthTotals[targetCatId][txMonth] += tx.amount;
       }
+      if (tx.amount > 0 && catMonthPaidStatus[targetCatId]) {
+        catMonthPaidStatus[targetCatId][txMonth].count += 1;
+        if (!isEffectivelyPaid) {
+          catMonthPaidStatus[targetCatId][txMonth].unpaid += 1;
+        }
+      }
 
       if (matchedCat && matchedCat.parentId && matchedCat.nanoCategories && matchedCat.nanoCategories.length > 0) {
         const subId = matchedCat.id;
@@ -289,10 +306,15 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
 
         if (nanoMonthTotals[subId]) {
           const isKnownNano = matchedNanoKey && subNanos.some(n => normalizeKey(n.name) === matchedNanoKey);
-          if (isKnownNano && matchedNanoKey && nanoMonthTotals[subId][matchedNanoKey]) {
-            nanoMonthTotals[subId][matchedNanoKey][txMonth] += tx.amount;
-          } else {
-            nanoMonthTotals[subId]['_others'][txMonth] += tx.amount;
+          const resolvedNanoKey = isKnownNano && matchedNanoKey && nanoMonthTotals[subId][matchedNanoKey]
+            ? matchedNanoKey
+            : '_others';
+          nanoMonthTotals[subId][resolvedNanoKey][txMonth] += tx.amount;
+          if (tx.amount > 0 && nanoMonthPaidStatus[subId]?.[resolvedNanoKey]) {
+            nanoMonthPaidStatus[subId][resolvedNanoKey][txMonth].count += 1;
+            if (!isEffectivelyPaid) {
+              nanoMonthPaidStatus[subId][resolvedNanoKey][txMonth].unpaid += 1;
+            }
           }
         }
       }
@@ -317,6 +339,8 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
       monthlyOperatingBalance,
       catMonthTotals,
       nanoMonthTotals,
+      catMonthPaidStatus,
+      nanoMonthPaidStatus,
       monthlyCashFlow,
       monthlyAccumulated,
     };
@@ -858,13 +882,65 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
     });
   }, [transactions, creditCards, categories, reportYear]);
 
+  const isPaidForCurrentFilter = (paidArr?: { count: number; unpaid: number }[]) => {
+    if (!paidArr) return false;
+    if (selectedMonthFilter === 'all') {
+      return paidArr.some(s => s.count > 0) && paidArr.every(s => s.unpaid === 0);
+    }
+    const st = paidArr[selectedMonthFilter];
+    return Boolean(st && st.count > 0 && st.unpaid === 0);
+  };
+
+  const getSubPaidColorClass = (
+    type: 'income' | 'expense' | 'investment',
+    val: number,
+    paidArr?: { count: number; unpaid: number }[]
+  ) => {
+    if (val > 0 && isPaidForCurrentFilter(paidArr)) {
+      if (type === 'income') return 'text-emerald-400/70';
+      if (type === 'expense') return 'text-rose-400/70';
+      return 'text-sky-400/70';
+    }
+    return 'text-slate-200';
+  };
+
+  const getNanoPaidColorClass = (
+    type: 'income' | 'expense' | 'investment',
+    val: number,
+    paidArr?: { count: number; unpaid: number }[]
+  ) => {
+    if (val > 0 && isPaidForCurrentFilter(paidArr)) {
+      if (type === 'income') return 'text-emerald-400/55';
+      if (type === 'expense') return 'text-rose-400/55';
+      return 'text-sky-400/55';
+    }
+    return 'text-slate-300';
+  };
+
   // Renderizador do detalhe mês a mês de uma linha
-  const renderMonthDetailsGrid = (monthlyValues: number[], totalAnnual: number, context?: { parentCategory?: { id: string; name: string; color?: string; icon?: string }; subcategory?: { id: string; name: string; color?: string; icon?: string }; nanoName?: string }) => {
+  const renderMonthDetailsGrid = (
+    monthlyValues: number[],
+    totalAnnual: number,
+    context?: { parentCategory?: { id: string; name: string; color?: string; icon?: string }; subcategory?: { id: string; name: string; color?: string; icon?: string }; nanoName?: string },
+    paidOptions?: { type: 'income' | 'expense' | 'investment'; paidArr?: { count: number; unpaid: number }[]; level: 'subcategory' | 'nano' }
+  ) => {
     return (
       <div className="grid grid-cols-4 gap-1 p-2 bg-slate-950/80 rounded-xl border border-slate-800/80 mt-1.5 animate-fadeIn">
         {MONTH_SHORT_NAMES.map((mName, mIdx) => {
           const val = monthlyValues[mIdx] || 0;
           const isCurrentSelected = selectedMonthFilter === mIdx;
+          const st = paidOptions?.paidArr?.[mIdx];
+          const isMonthPaid = Boolean(val > 0 && st && st.count > 0 && st.unpaid === 0);
+          let valColorClass = val > 0 ? 'text-slate-200' : 'text-slate-600';
+          if (isMonthPaid && paidOptions) {
+            if (paidOptions.type === 'income') {
+              valColorClass = paidOptions.level === 'subcategory' ? 'text-emerald-400/70' : 'text-emerald-400/55';
+            } else if (paidOptions.type === 'expense') {
+              valColorClass = paidOptions.level === 'subcategory' ? 'text-rose-400/70' : 'text-rose-400/55';
+            } else {
+              valColorClass = paidOptions.level === 'subcategory' ? 'text-sky-400/70' : 'text-sky-400/55';
+            }
+          }
           return (
             <div
               key={mName}
@@ -885,7 +961,7 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
               title={val > 0 ? `Ver lançamentos em ${mName}` : undefined}
             >
               <span className="text-[9px] text-slate-400 font-semibold">{mName}</span>
-              <span className={`text-[10px] tabular-nums font-bold ${val > 0 ? 'text-slate-200' : 'text-slate-600'}`}>
+              <span className={`text-[10px] tabular-nums font-bold ${valColorClass}`}>
                 {val > 0 ? formatCurrency(val) : '-'}
               </span>
             </div>
@@ -1288,7 +1364,7 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
 
                               <div className="flex items-center gap-1.5 shrink-0">
                                 <div className="text-right">
-                                  <span className="text-[11px] font-semibold text-slate-200 tabular-nums block">
+                                  <span className={`text-[11px] font-semibold tabular-nums block ${getSubPaidColorClass('income', subVal, matrixData.catMonthPaidStatus[sub.id])}`}>
                                     {subVal > 0 ? formatCurrency(subVal) : '-'}
                                   </span>
                                   {renderMobileDiffBadge(subVal, baseSub?.monthly, baseSub?.total, 'income')}
@@ -1307,7 +1383,7 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
                             </div>
 
                             {/* Grid 12 Meses da Subcategoria */}
-                            {isSubDetailOpen && renderMonthDetailsGrid(sub.monthlyValues, sub.total)}
+                            {isSubDetailOpen && renderMonthDetailsGrid(sub.monthlyValues, sub.total, { parentCategory: cat, subcategory: sub }, { type: 'income', paidArr: matrixData.catMonthPaidStatus[sub.id], level: 'subcategory' })}
 
                             {/* Nano-Categorias de Receita */}
                             {isSubExpanded && hasNanos && (
@@ -1317,6 +1393,8 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
                                   const isNanoDetailOpen = Boolean(expandedMonthDetails[`nano-${sub.id}-${nano.name}`]);
                                   const nanoKey = normalizeKey(nano.name);
                                   const baseNano = compareLookup?.nanoMap[`${sub.id}_${nanoKey}`];
+                                  const nanoStatusKey = matrixData.nanoMonthPaidStatus[sub.id]?.[nanoKey] ? nanoKey : '_others';
+                                  const nanoPaidArr = matrixData.nanoMonthPaidStatus[sub.id]?.[nanoStatusKey];
 
                                   return (
                                     <div key={nano.name} className="py-0.5">
@@ -1324,7 +1402,7 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
                                         <span className="text-slate-400 italic truncate">↳ {nano.name}</span>
                                         <div className="flex items-center gap-1">
                                           <div className="text-right">
-                                            <span className="tabular-nums text-slate-300 block">
+                                            <span className={`tabular-nums block ${getNanoPaidColorClass('income', nanoVal, nanoPaidArr)}`}>
                                               {nanoVal > 0 ? formatCurrency(nanoVal) : '-'}
                                             </span>
                                             {renderMobileDiffBadge(nanoVal, baseNano?.monthly, baseNano?.total, 'income')}
@@ -1511,7 +1589,7 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
                                   }}
                                   className={`text-right ${subVal > 0 ? 'cursor-pointer hover:opacity-80 active:scale-95' : ''}`}
                                 >
-                                  <span className="text-[11px] font-semibold text-slate-200 tabular-nums block">
+                                  <span className={`text-[11px] font-semibold tabular-nums block ${getSubPaidColorClass('expense', subVal, matrixData.catMonthPaidStatus[sub.id])}`}>
                                     {subVal > 0 ? formatCurrency(subVal) : '-'}
                                   </span>
                                   {renderMobileDiffBadge(subVal, baseSub?.monthly, baseSub?.total, 'expense')}
@@ -1530,7 +1608,7 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
                             </div>
 
                             {/* Grid 12 Meses da Subcategoria */}
-                            {isSubDetailOpen && renderMonthDetailsGrid(sub.monthlyValues, sub.total, { parentCategory: cat, subcategory: sub })}
+                            {isSubDetailOpen && renderMonthDetailsGrid(sub.monthlyValues, sub.total, { parentCategory: cat, subcategory: sub }, { type: 'expense', paidArr: matrixData.catMonthPaidStatus[sub.id], level: 'subcategory' })}
 
                             {/* Nano-Categorias de Despesa */}
                             {isSubExpanded && hasNanos && (
@@ -1540,6 +1618,8 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
                                   const isNanoDetailOpen = Boolean(expandedMonthDetails[`nano-${sub.id}-${nano.name}`]);
                                   const nanoKey = normalizeKey(nano.name);
                                   const baseNano = compareLookup?.nanoMap[`${sub.id}_${nanoKey}`];
+                                  const nanoStatusKey = matrixData.nanoMonthPaidStatus[sub.id]?.[nanoKey] ? nanoKey : '_others';
+                                  const nanoPaidArr = matrixData.nanoMonthPaidStatus[sub.id]?.[nanoStatusKey];
 
                                   return (
                                     <div key={nano.name} className="py-0.5">
@@ -1561,7 +1641,7 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
                                             }}
                                             className={`text-right ${nanoVal > 0 ? 'cursor-pointer hover:opacity-80 active:scale-95' : ''}`}
                                           >
-                                            <span className="tabular-nums text-slate-300 block">
+                                            <span className={`tabular-nums block ${getNanoPaidColorClass('expense', nanoVal, nanoPaidArr)}`}>
                                               {nanoVal > 0 ? formatCurrency(nanoVal) : '-'}
                                             </span>
                                             {renderMobileDiffBadge(nanoVal, baseNano?.monthly, baseNano?.total, 'expense')}
@@ -1575,7 +1655,7 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
                                           </button>
                                         </div>
                                       </div>
-                                      {isNanoDetailOpen && renderMonthDetailsGrid(nano.monthlyValues, nano.total, { parentCategory: cat, subcategory: sub, nanoName: nano.name })}
+                                      {isNanoDetailOpen && renderMonthDetailsGrid(nano.monthlyValues, nano.total, { parentCategory: cat, subcategory: sub, nanoName: nano.name }, { type: 'expense', paidArr: nanoPaidArr, level: 'nano' })}
                                     </div>
                                   );
                                 })}
@@ -1730,7 +1810,7 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
 
                               <div className="flex items-center gap-1.5 shrink-0">
                                 <div className="text-right">
-                                  <span className="text-[11px] font-semibold text-slate-200 tabular-nums block">
+                                  <span className={`text-[11px] font-semibold tabular-nums block ${getSubPaidColorClass('investment', subVal, matrixData.catMonthPaidStatus[sub.id])}`}>
                                     {subVal > 0 ? formatCurrency(subVal) : '-'}
                                   </span>
                                   {renderMobileDiffBadge(subVal, baseSub?.monthly, baseSub?.total, 'expense')}
@@ -1748,7 +1828,7 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
                               </div>
                             </div>
 
-                            {isSubDetailOpen && renderMonthDetailsGrid(sub.monthlyValues, sub.total)}
+                            {isSubDetailOpen && renderMonthDetailsGrid(sub.monthlyValues, sub.total, { parentCategory: cat, subcategory: sub }, { type: 'investment', paidArr: matrixData.catMonthPaidStatus[sub.id], level: 'subcategory' })}
 
                             {isSubExpanded && hasNanos && (
                               <div className="mt-1 pl-4 space-y-1 border-l-2 border-amber-500/20 pt-1">
@@ -1757,6 +1837,8 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
                                   const isNanoDetailOpen = Boolean(expandedMonthDetails[`nano-${sub.id}-${nano.name}`]);
                                   const nanoKey = normalizeKey(nano.name);
                                   const baseNano = compareLookup?.nanoMap[`${sub.id}_${nanoKey}`];
+                                  const nanoStatusKey = matrixData.nanoMonthPaidStatus[sub.id]?.[nanoKey] ? nanoKey : '_others';
+                                  const nanoPaidArr = matrixData.nanoMonthPaidStatus[sub.id]?.[nanoStatusKey];
 
                                   return (
                                     <div key={nano.name} className="py-0.5">
@@ -1764,7 +1846,7 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
                                         <span className="text-slate-400 italic truncate">↳ {nano.name}</span>
                                         <div className="flex items-center gap-1">
                                           <div className="text-right">
-                                            <span className="tabular-nums text-slate-300 block">
+                                            <span className={`tabular-nums block ${getNanoPaidColorClass('investment', nanoVal, nanoPaidArr)}`}>
                                               {nanoVal > 0 ? formatCurrency(nanoVal) : '-'}
                                             </span>
                                             {renderMobileDiffBadge(nanoVal, baseNano?.monthly, baseNano?.total, 'expense')}
@@ -1778,7 +1860,7 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
                                           </button>
                                         </div>
                                       </div>
-                                      {isNanoDetailOpen && renderMonthDetailsGrid(nano.monthlyValues, nano.total)}
+                                      {isNanoDetailOpen && renderMonthDetailsGrid(nano.monthlyValues, nano.total, { parentCategory: cat, subcategory: sub, nanoName: nano.name }, { type: 'investment', paidArr: nanoPaidArr, level: 'nano' })}
                                     </div>
                                   );
                                 })}
