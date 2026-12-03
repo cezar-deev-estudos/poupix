@@ -173,6 +173,7 @@ export const syncAllToSupabase = async (data: {
           type: acc.type,
           balance: acc.balance || 0,
           initial_balance: acc.initialBalance || 0,
+          monthly_starting_balances: acc.monthlyStartingBalances || {},
           color: acc.color || '#10B981',
           institution: acc.institution || null,
           include_in_total: acc.includeInTotal ?? true,
@@ -180,7 +181,11 @@ export const syncAllToSupabase = async (data: {
         }
       })
       const { error: accErr } = await supabase.from('accounts').upsert(accountsPayload as any)
-      if (accErr) console.warn('[Supabase Sync] Erro em contas:', accErr.message)
+      if (accErr) {
+        const fallbackAccPayload = accountsPayload.map(({ monthly_starting_balances, ...rest }: any) => rest)
+        const { error: fbAccErr } = await supabase.from('accounts').upsert(fallbackAccPayload as any)
+        if (fbAccErr) console.warn('[Supabase Sync] Erro em contas:', fbAccErr.message)
+      }
     }
 
     // 4. Sincronizar Cartões
@@ -377,6 +382,10 @@ export const fetchAllFromSupabase = async (userId: string) => {
       type: a.type,
       balance: Number(a.balance) || 0,
       initialBalance: Number(a.initial_balance) || 0,
+      monthlyStartingBalances:
+        a.monthly_starting_balances && typeof a.monthly_starting_balances === 'object'
+          ? a.monthly_starting_balances
+          : undefined,
       color: a.color,
       institution: a.institution || undefined,
       includeInTotal: a.include_in_total ?? true,
@@ -636,6 +645,39 @@ export const upsertCreditCardDirectlyToSupabase = async (
     }
   } catch (err) {
     console.error('[Supabase Direct Card Upsert Exception]:', err)
+  }
+}
+
+// 4.1 Upsert Direto de Conta no Supabase (incluindo monthly_starting_balances)
+export const upsertAccountDirectlyToSupabase = async (
+  account: Account,
+  userId: string
+): Promise<void> => {
+  const supabase = getSupabaseClient()
+  if (!supabase || !userId) return
+
+  try {
+    const payload = {
+      id: ensureValidUUID(account.id),
+      user_id: ensureValidUUID(userId),
+      name: account.name,
+      type: account.type,
+      balance: account.balance || 0,
+      initial_balance: account.initialBalance || 0,
+      monthly_starting_balances: account.monthlyStartingBalances || {},
+      color: account.color || '#10B981',
+      institution: account.institution || null,
+      include_in_total: account.includeInTotal ?? true,
+      created_at: account.createdAt || new Date().toISOString(),
+    }
+    const { error } = await supabase.from('accounts').upsert(payload as any)
+    if (error) {
+      const { monthly_starting_balances, ...fallbackPayload } = payload
+      const { error: fbErr } = await supabase.from('accounts').upsert(fallbackPayload as any)
+      if (fbErr) console.warn('[Supabase Direct Account Upsert] Erro:', fbErr.message)
+    }
+  } catch (err) {
+    console.error('[Supabase Direct Account Upsert Exception]:', err)
   }
 }
 

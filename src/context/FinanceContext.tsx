@@ -37,8 +37,9 @@ import { transactionManager } from '@/hooks/useTransactionsManager';
 import { entityManager } from '@/hooks/useEntityManager';
 import { normalizeTransactionsInvoiceDates, getTransactionInvoicePeriod, isSameId, repairCorruptedInstallmentDates, reconcileCardInvoicesPaidStatus } from '@/lib/invoiceHelpers';
 import { reconcileAllDecreasingExpenses } from '@/lib/decreasingExpenses';
+import { calculateAccountMonthlyBalance } from '@/lib/accountBalance';
 import { getSupabaseClient } from '@/lib/supabase/client';
-import { ensureValidUUID, upsertTransactionsDirectlyToSupabase, upsertCreditCardDirectlyToSupabase, loadUserPreferencesFromSupabase, upsertUserPreferencesToSupabase } from '@/lib/supabase/syncService';
+import { ensureValidUUID, upsertTransactionsDirectlyToSupabase, upsertCreditCardDirectlyToSupabase, upsertAccountDirectlyToSupabase, loadUserPreferencesFromSupabase, upsertUserPreferencesToSupabase } from '@/lib/supabase/syncService';
 
 interface FinanceContextType {
   users: UserProfile[];
@@ -417,7 +418,23 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     openFinanceConnections?: OpenFinanceConnection[];
   }, isForce?: boolean) => {
     let currentCards = creditCardsRef.current;
-    if (cloudData.accounts !== undefined) setAccounts(cloudData.accounts);
+    if (cloudData.accounts !== undefined) {
+      setAccounts(prevLocalAccounts => {
+        const localStartMap = new Map<string, Record<string, number>>();
+        prevLocalAccounts.forEach(a => {
+          if (a.monthlyStartingBalances && Object.keys(a.monthlyStartingBalances).length > 0) {
+            localStartMap.set(a.id, a.monthlyStartingBalances);
+          }
+        });
+        return (cloudData.accounts || []).map(cloudAcc => ({
+          ...cloudAcc,
+          monthlyStartingBalances:
+            cloudAcc.monthlyStartingBalances && Object.keys(cloudAcc.monthlyStartingBalances).length > 0
+              ? cloudAcc.monthlyStartingBalances
+              : localStartMap.get(cloudAcc.id),
+        }));
+      });
+    }
     if (cloudData.creditCards !== undefined) {
       setCreditCards(prevLocalCards => {
         const localStatusMap = new Map<string, Record<string, 'open' | 'closed' | 'paid'>>();
@@ -664,6 +681,15 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const unreadAlertsCount = alerts.filter(a => !a.isRead).length;
 
+  // Saldo de cada conta calculado deterministicamente para o mês selecionado:
+  // Iniciando o Mês + Entradas efetivadas do mês - Saídas efetivadas do mês
+  const computedAccounts = useMemo(() => {
+    return accounts.map(acc => ({
+      ...acc,
+      balance: calculateAccountMonthlyBalance(acc, transactions, selectedYear, selectedMonth).currentBalance,
+    }));
+  }, [accounts, transactions, selectedYear, selectedMonth]);
+
   // Resumo Financeiro
   const summary: FinancialSummary = useMemo(() => {
     let monthlyIncome = 0;
@@ -685,7 +711,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     });
 
-    const totalBalance = accounts.filter(a => a.includeInTotal).reduce((sum, a) => sum + (a.balance || 0), 0);
+    const totalBalance = computedAccounts
+      .filter(a => !a.isArchived && a.includeInTotal)
+      .reduce((sum, a) => sum + (a.balance || 0), 0);
 
     return {
       totalBalance,
@@ -696,7 +724,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       monthlySavings: monthlyIncome - monthlyExpense,
       creditCardTotalInvoice,
     };
-  }, [filteredTransactions, accounts]);
+  }, [filteredTransactions, computedAccounts]);
 
   const toggleCollapsedCategory = useCallback((categoryId: string) => {
     setCollapsedCategories(prev => {
@@ -836,7 +864,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   return (
     <FinanceContext.Provider
       value={{
-        accounts,
+        accounts: computedAccounts,
         creditCards,
         categories,
         tags,
@@ -928,9 +956,27 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           }
         },
         deleteTransaction: (id, mode = 'single') => transactionManager.deleteTransaction(id, mode, transactions, setTransactions, handleTransactionDeleted, currentUserId, setAccounts, creditCards, categories),
-        addAccount: acc => entityManager.addAccount(acc, setAccounts),
-        updateAccount: (id, up) => entityManager.updateAccount(id, up, setAccounts),
-        deleteAccount: id => entityManager.deleteAccount(id, setAccounts),
+        addAccount: acc => {
+          entityManager.addAccount(acc, setAccounts);
+          notifyDirectMutation();
+        },
+        updateAccount: (id, up) => {
+          entityManager.updateAccount(id, up, setAccounts);
+          notifyDirectMutation();
+          if (user?.id) {
+            setAccounts(currentAccounts => {
+              const updatedAcc = currentAccounts.find(a => a.id === id);
+              if (updatedAcc && user?.id) {
+                upsertAccountDirectlyToSupabase(updatedAcc, user.id);
+              }
+              return currentAccounts;
+            });
+          }
+        },
+        deleteAccount: id => {
+          entityManager.deleteAccount(id, setAccounts);
+          notifyDirectMutation();
+        },
         addCreditCard: card => {
           entityManager.addCreditCard(card, setCreditCards);
           notifyDirectMutation();

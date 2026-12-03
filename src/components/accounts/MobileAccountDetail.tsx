@@ -5,8 +5,9 @@ import { Account, Transaction, CreditCard } from '@/types/finance';
 import { useFinance } from '@/context/FinanceContext';
 import { formatCurrency, formatDateBR } from '@/lib/utils';
 import { BankBadge } from './BankBadge';
+import { StartingMonthBalanceModal } from './StartingMonthBalanceModal';
 import { useAccountStatement } from '@/hooks/useAccountStatement';
-import { isTransactionInInvoicePeriod, getTransactionInvoicePeriod } from '@/lib/invoiceHelpers';
+import { getAccountPeriodKey } from '@/lib/accountBalance';
 import {
   ArrowLeft,
   ChevronLeft,
@@ -16,8 +17,8 @@ import {
   ArrowDownRight,
   CheckCircle2,
   Clock,
-  Search,
-  CreditCard as CreditCardIcon,
+  Flag,
+  Pencil,
 } from 'lucide-react';
 
 interface MobileAccountDetailProps {
@@ -49,23 +50,37 @@ export const MobileAccountDetail: React.FC<MobileAccountDetailProps> = ({
     setSelectedMonth,
     setSelectedYear,
     categories,
-    creditCards,
     updateTransaction,
-    updateTransactionsBatch,
-    addTransaction,
-    updateCreditCard,
+    updateAccount,
   } = useFinance();
 
   const [searchTerm, setSearchTerm] = useState('');
   const [isAccountDropdownOpen, setIsAccountDropdownOpen] = useState(false);
+  const [isStartingBalanceModalOpen, setIsStartingBalanceModalOpen] = useState(false);
 
   const {
     statementTxs,
     startingBalanceOfMonth,
     totalIncomeMonth,
     totalExpenseMonth,
+    monthNetFlow,
     finalBalanceOfMonth,
   } = useAccountStatement(account, transactions, selectedYear, selectedMonth);
+
+  const periodKey = getAccountPeriodKey(selectedYear, selectedMonth);
+  const firstDayOfMonthStr = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}-01`;
+
+  const handleSaveStartingBalance = (newValue: number) => {
+    const nextMap = { ...(account.monthlyStartingBalances || {}) };
+    if (newValue === 0) {
+      delete nextMap[periodKey];
+    } else {
+      nextMap[periodKey] = newValue;
+    }
+    updateAccount(account.id, {
+      monthlyStartingBalances: nextMap,
+    });
+  };
 
   const filteredTxs = useMemo(() => {
     if (!searchTerm.trim()) return statementTxs;
@@ -170,6 +185,28 @@ export const MobileAccountDetail: React.FC<MobileAccountDetailProps> = ({
 
       {/* Card de Resumo Financeiro Mobile */}
       <div className="bg-[#18181b] border border-slate-800 rounded-3xl p-4 space-y-3">
+        <button
+          type="button"
+          onClick={() => setIsStartingBalanceModalOpen(true)}
+          className="w-full flex items-center justify-between text-xs pb-2 border-b border-slate-800/80 cursor-pointer text-left"
+        >
+          <div className="flex items-center gap-1.5 text-indigo-300 font-medium">
+            <Flag className="w-3.5 h-3.5 text-indigo-400" />
+            <span>Iniciando o Mês</span>
+            <Pencil className="w-3 h-3 text-indigo-400/80" />
+          </div>
+          <span
+            className={`font-semibold ${
+              startingBalanceOfMonth > 0
+                ? 'text-emerald-400'
+                : startingBalanceOfMonth < 0
+                  ? 'text-rose-400'
+                  : 'text-slate-300'
+            }`}
+          >
+            {formatCurrency(startingBalanceOfMonth)}
+          </span>
+        </button>
         <div className="flex items-center justify-between text-xs">
           <div className="flex items-center gap-1.5 text-emerald-400">
             <ArrowUpRight className="w-3.5 h-3.5" />
@@ -186,14 +223,14 @@ export const MobileAccountDetail: React.FC<MobileAccountDetailProps> = ({
         </div>
         <div className="flex items-center justify-between border-t border-slate-800/80 pt-2 text-xs">
           <span className="text-slate-400">Balanço do Mês</span>
-          <span className={`font-semibold ${finalBalanceOfMonth >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-            {formatCurrency(finalBalanceOfMonth)}
+          <span className={`font-semibold ${monthNetFlow >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+            {formatCurrency(monthNetFlow)}
           </span>
         </div>
         <div className="flex items-center justify-between border-t border-slate-800 pt-2 text-sm font-bold">
           <span className="text-slate-300">Saldo Atual da Conta</span>
-          <span className={(account.balance || 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-            {formatCurrency(account.balance || 0)}
+          <span className={finalBalanceOfMonth >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+            {formatCurrency(finalBalanceOfMonth)}
           </span>
         </div>
       </div>
@@ -284,7 +321,60 @@ export const MobileAccountDetail: React.FC<MobileAccountDetailProps> = ({
             );
           })
         )}
+
+        {/* Card de Abertura no Extrato Mobile: Iniciando o Mês */}
+        <div
+          onClick={() => setIsStartingBalanceModalOpen(true)}
+          className="bg-indigo-500/10 border border-indigo-500/40 active:bg-indigo-500/20 rounded-2xl p-3 flex flex-col gap-2 transition-colors cursor-pointer"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Flag className="w-4 h-4 text-indigo-400 shrink-0" />
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-white flex items-center gap-1.5">
+                  <span>Iniciando o Mês</span>
+                  <Pencil className="w-3 h-3 text-indigo-400" />
+                </div>
+                <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
+                  <span>{formatDateBR(firstDayOfMonthStr)}</span>
+                  <span>•</span>
+                  <span className="text-indigo-300">Toque para editar</span>
+                </div>
+              </div>
+            </div>
+            <div
+              className={`text-xs font-bold shrink-0 ${
+                startingBalanceOfMonth > 0
+                  ? 'text-emerald-400'
+                  : startingBalanceOfMonth < 0
+                    ? 'text-rose-400'
+                    : 'text-slate-300'
+              }`}
+            >
+              {startingBalanceOfMonth > 0
+                ? `+ ${formatCurrency(startingBalanceOfMonth)}`
+                : formatCurrency(startingBalanceOfMonth)}
+            </div>
+          </div>
+          <div className="flex items-center justify-between border-t border-indigo-500/20 pt-1.5 text-[11px]">
+            <span className="text-slate-400">Saldo inicial do mês:</span>
+            <span className={`font-semibold ${startingBalanceOfMonth >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+              {formatCurrency(startingBalanceOfMonth)}
+            </span>
+          </div>
+        </div>
       </div>
+
+      {/* Modal para definir/editar Iniciando o Mês */}
+      <StartingMonthBalanceModal
+        isOpen={isStartingBalanceModalOpen}
+        onClose={() => setIsStartingBalanceModalOpen(false)}
+        account={account}
+        monthLabel={MONTH_NAMES[selectedMonth]}
+        year={selectedYear}
+        currentStartingBalance={startingBalanceOfMonth}
+        onSave={handleSaveStartingBalance}
+      />
     </div>
   );
 };

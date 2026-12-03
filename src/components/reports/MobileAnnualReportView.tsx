@@ -6,6 +6,7 @@ import { Category, AnnualBudgetBaseline, Transaction } from '@/types/finance';
 import { formatCurrency } from '@/lib/utils';
 import { reconcileAllDecreasingExpenses, getMatchingNanoName, normalizeKey } from '@/lib/decreasingExpenses';
 import { getTransactionInvoicePeriod, isSameId } from '@/lib/invoiceHelpers';
+import { calculateAccountMonthlyBalance } from '@/lib/accountBalance';
 import { fetchBaselinesByYear, saveBudgetBaseline, updateBudgetBaseline, deleteBudgetBaseline } from '@/lib/supabase/baselineService';
 import { BaselineManageModal } from './BaselineManageModal';
 import { AnnualReportDrilldownPopover, DrilldownPopoverTarget } from './AnnualReportDrilldownPopover';
@@ -24,6 +25,7 @@ import {
   Layers3,
   CalendarDays,
   PiggyBank,
+  Wallet,
 } from 'lucide-react';
 
 const MONTH_SHORT_NAMES = [
@@ -37,11 +39,22 @@ interface MobileAnnualReportViewProps {
 }
 
 export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ onBack, onEditTransaction }) => {
-  const { transactions, categories, creditCards, selectedMonth, selectedYear: currentYear, userId } = useFinance();
+  const { transactions, categories, creditCards, accounts, selectedMonth, selectedYear: currentYear, userId } = useFinance();
   const [reportYear, setReportYear] = useState<number>(currentYear || new Date().getFullYear());
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
   const [expandedSubcategories, setExpandedSubcategories] = useState<Record<string, boolean>>({});
   const [expandedMonthDetails, setExpandedMonthDetails] = useState<Record<string, boolean>>({});
+  const [collapsedSections, setCollapsedSections] = useState<{
+    income: boolean;
+    expense: boolean;
+    investment: boolean;
+    accounts: boolean;
+  }>({
+    income: false,
+    expense: false,
+    investment: false,
+    accounts: true,
+  });
   const [activeTab, setActiveTab] = useState<'all' | 'expense' | 'income' | 'investment' | 'compare'>('all');
   const [drilldownTarget, setDrilldownTarget] = useState<DrilldownPopoverTarget | null>(null);
   // Padronização: Inicia no mês atual selecionado no sistema
@@ -152,7 +165,12 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
     setExpandedMonthDetails(prev => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const toggleSection = (section: 'income' | 'expense' | 'investment' | 'accounts') => {
+    setCollapsedSections(prev => ({ ...prev, [section]: !prev[section] }));
+  };
+
   const expandAll = () => {
+    setCollapsedSections({ income: false, expense: false, investment: false, accounts: false });
     const nextCats: Record<string, boolean> = {};
     const nextSubs: Record<string, boolean> = {};
     activeCategories.forEach(c => {
@@ -167,10 +185,44 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
   };
 
   const collapseAll = () => {
-    setExpandedCategories({});
-    setExpandedSubcategories({});
-    setExpandedMonthDetails({});
+    const hasExpandedNodes =
+      Object.values(expandedCategories).some(Boolean) ||
+      Object.values(expandedSubcategories).some(Boolean) ||
+      Object.values(expandedMonthDetails).some(Boolean);
+    if (hasExpandedNodes) {
+      setExpandedCategories({});
+      setExpandedSubcategories({});
+      setExpandedMonthDetails({});
+    } else {
+      setCollapsedSections({ income: true, expense: true, investment: true, accounts: true });
+    }
   };
+
+  // Cálculo em tempo real do Saldo Geral das Contas mês a mês e por conta individual
+  const accountsMonthlySummary = useMemo(() => {
+    const activeAccs = accounts.filter(a => !a.isArchived);
+    const totalByMonth: number[] = Array(12).fill(0);
+    const rows = activeAccs.map(acc => {
+      const monthlyBalances: number[] = [];
+      for (let m = 0; m < 12; m++) {
+        const { currentBalance } = calculateAccountMonthlyBalance(acc, transactions, reportYear, m);
+        monthlyBalances.push(currentBalance);
+        if (acc.includeInTotal) {
+          totalByMonth[m] = Number((totalByMonth[m] + currentBalance).toFixed(2));
+        }
+      }
+      return { account: acc, monthlyBalances };
+    });
+    const now = new Date();
+    const defaultRefIdx = reportYear === now.getFullYear() ? now.getMonth() : 11;
+    const activeIdx = selectedMonthFilter === 'all' ? defaultRefIdx : selectedMonthFilter;
+    return {
+      rows,
+      totalByMonth,
+      activeIdx,
+      activeTotal: totalByMonth[activeIdx] || 0,
+    };
+  }, [accounts, transactions, reportYear, selectedMonthFilter]);
 
   // Cálculo da matriz dinâmica para o ano selecionado
   const matrixData = useMemo(() => {
@@ -1111,8 +1163,17 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
       {(activeTab === 'all' || activeTab === 'income' || activeTab === 'compare') && (
         <div className="space-y-2">
           {/* Header da Seção de Receitas */}
-          <div className="flex items-center justify-between p-2.5 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-emerald-300">
+          <button
+            type="button"
+            onClick={() => toggleSection('income')}
+            className="w-full flex items-center justify-between p-2.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 transition-colors cursor-pointer text-left"
+          >
             <div className="flex items-center gap-1.5 font-bold text-xs">
+              {collapsedSections.income ? (
+                <ChevronRight className="w-4 h-4 text-emerald-400 shrink-0" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-emerald-400 shrink-0" />
+              )}
               <TrendingUp className="w-4 h-4 text-emerald-400" />
               <span>RECEITAS</span>
             </div>
@@ -1133,9 +1194,10 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
                 'income'
               )}
             </div>
-          </div>
+          </button>
 
           {/* Lista Vertical de Categorias de Receita */}
+          {!collapsedSections.income && (
           <div className="space-y-1.5">
             {displayIncomeCategories.map(cat => {
               const catVal = getValueToDisplay(cat.monthlyValues, cat.total);
@@ -1291,6 +1353,7 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
               );
             })}
           </div>
+          )}
         </div>
       )}
 
@@ -1298,8 +1361,17 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
       {(activeTab === 'all' || activeTab === 'expense' || activeTab === 'compare') && (
         <div className="space-y-2">
           {/* Header da Seção de Despesas */}
-          <div className="flex items-center justify-between p-2.5 rounded-xl bg-rose-950/40 border border-rose-500/30 text-rose-300">
+          <button
+            type="button"
+            onClick={() => toggleSection('expense')}
+            className="w-full flex items-center justify-between p-2.5 rounded-xl bg-rose-950/40 hover:bg-rose-950/60 border border-rose-500/30 text-rose-300 transition-colors cursor-pointer text-left"
+          >
             <div className="flex items-center gap-1.5 font-bold text-xs">
+              {collapsedSections.expense ? (
+                <ChevronRight className="w-4 h-4 text-rose-400 shrink-0" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-rose-400 shrink-0" />
+              )}
               <TrendingDown className="w-4 h-4 text-rose-400" />
               <span>DESPESAS / CONTAS</span>
             </div>
@@ -1320,9 +1392,10 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
                 'expense'
               )}
             </div>
-          </div>
+          </button>
 
           {/* Lista Vertical de Categorias de Despesa */}
+          {!collapsedSections.expense && (
           <div className="space-y-1.5">
             {displayExpenseCategories.map(cat => {
               const catVal = getValueToDisplay(cat.monthlyValues, cat.total);
@@ -1517,6 +1590,7 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
               );
             })}
           </div>
+          )}
         </div>
       )}
 
@@ -1524,8 +1598,17 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
       {(activeTab === 'all' || activeTab === 'investment' || activeTab === 'compare') && (
         <div className="space-y-2">
           {/* Header da Seção de Investimentos */}
-          <div className="flex items-center justify-between p-2.5 rounded-xl bg-sky-950/40 border border-sky-500/30 text-sky-300">
+          <button
+            type="button"
+            onClick={() => toggleSection('investment')}
+            className="w-full flex items-center justify-between p-2.5 rounded-xl bg-sky-950/40 hover:bg-sky-950/60 border border-sky-500/30 text-sky-300 transition-colors cursor-pointer text-left"
+          >
             <div className="flex items-center gap-1.5 font-bold text-xs">
+              {collapsedSections.investment ? (
+                <ChevronRight className="w-4 h-4 text-sky-400 shrink-0" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-sky-400 shrink-0" />
+              )}
               <PiggyBank className="w-4 h-4 text-sky-400" />
               <span>INVESTIMENTOS</span>
             </div>
@@ -1546,9 +1629,10 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
                 'expense'
               )}
             </div>
-          </div>
+          </button>
 
           {/* Lista Vertical de Categorias de Investimento */}
+          {!collapsedSections.investment && (
           <div className="space-y-1.5">
             {displayInvestmentCategories.map(cat => {
               const catVal = getValueToDisplay(cat.monthlyValues, cat.total);
@@ -1709,39 +1793,13 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
               );
             })}
           </div>
+          )}
         </div>
       )}
 
       {/* 5. Seção de FLUXO DE CAIXA E RESULTADO ANUAL */}
       {(activeTab === 'all' || activeTab === 'compare') && (
         <div className="space-y-2 pt-2 border-t border-slate-800">
-          {/* Resultado Operacional */}
-          <div className="bg-slate-950/70 border border-slate-800/80 rounded-xl p-2.5 flex items-center justify-between text-xs">
-            <div className="flex items-center gap-2">
-              <MinusCircle className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <div>
-                <span className="font-semibold text-slate-300 block text-[11px]">SALDO PARCIAL (S/ INVESTIMENTOS)</span>
-                <span className="text-[9px] text-slate-500">Receitas - Despesas</span>
-              </div>
-            </div>
-            <div className="text-right">
-              <span
-                className={`font-bold tabular-nums block ${(selectedMonthFilter === 'all'
-                  ? totalAnnualIncome - totalAnnualExpense
-                  : displayOperatingTotals[selectedMonthFilter] || 0) >= 0
-                  ? 'text-emerald-400'
-                  : 'text-rose-400'
-                  }`}
-              >
-                {formatCurrency(
-                  selectedMonthFilter === 'all'
-                    ? totalAnnualIncome - totalAnnualExpense
-                    : displayOperatingTotals[selectedMonthFilter] || 0
-                )}
-              </span>
-            </div>
-          </div>
-
           {/* Fluxo de Caixa Líquido Final */}
           <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -1821,6 +1879,72 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
                 return renderMobileDiffBadge(curAcc, undefined, baseAcc, 'net');
               })()}
             </div>
+          </div>
+
+          {/* Saldo Geral das Contas (Expansível com Sub-Contas) */}
+          <div className="space-y-1.5 pt-1">
+            <button
+              type="button"
+              onClick={() => toggleSection('accounts')}
+              className="w-full bg-emerald-950/35 hover:bg-emerald-950/55 border border-emerald-500/35 rounded-xl p-3 flex items-center justify-between transition-colors cursor-pointer text-left"
+            >
+              <div className="flex items-center gap-2">
+                {collapsedSections.accounts ? (
+                  <ChevronRight className="w-4 h-4 text-emerald-400 shrink-0" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-emerald-400 shrink-0" />
+                )}
+                <Wallet className="w-4 h-4 text-emerald-400 shrink-0" />
+                <div>
+                  <span className="font-bold text-emerald-300 text-xs block">SALDO GERAL DAS CONTAS</span>
+                  <span className="text-[10px] text-emerald-400/80">
+                    {MONTH_SHORT_NAMES[accountsMonthlySummary.activeIdx]}/{reportYear} · {accountsMonthlySummary.rows.length}{' '}
+                    {accountsMonthlySummary.rows.length === 1 ? 'conta' : 'contas'}
+                  </span>
+                </div>
+              </div>
+              <span
+                className={`text-xs font-black tabular-nums ${
+                  accountsMonthlySummary.activeTotal >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                }`}
+              >
+                {formatCurrency(accountsMonthlySummary.activeTotal)}
+              </span>
+            </button>
+
+            {!collapsedSections.accounts && (
+              <div className="space-y-1 pl-2">
+                {accountsMonthlySummary.rows.map(({ account: acc, monthlyBalances }) => {
+                  const accBal = monthlyBalances[accountsMonthlySummary.activeIdx] || 0;
+                  return (
+                    <div
+                      key={acc.id}
+                      className="bg-slate-900/75 border border-slate-800/80 rounded-xl px-3 py-2.5 flex items-center justify-between text-xs"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: acc.color || '#10b981' }}
+                        />
+                        <span className="font-medium text-slate-200 truncate">{acc.name}</span>
+                        {!acc.includeInTotal && (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">
+                            Fora do total
+                          </span>
+                        )}
+                      </div>
+                      <span
+                        className={`font-bold tabular-nums shrink-0 ${
+                          accBal > 0 ? 'text-emerald-400' : accBal < 0 ? 'text-rose-400' : 'text-slate-400'
+                        }`}
+                      >
+                        {formatCurrency(accBal)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}

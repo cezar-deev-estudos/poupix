@@ -8,6 +8,7 @@ export interface Account {
   type: AccountType;
   balance: number;
   initialBalance: number;
+  monthlyStartingBalances?: Record<string, number>; // Ex: { "2026-12": 150.00, "2026-11": -200.00 }
   color: string;
   institution?: string;
   includeInTotal: boolean;

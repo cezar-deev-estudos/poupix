@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import { useFinance } from '@/context/FinanceContext';
 import { formatCurrency } from '@/lib/utils';
+import { getAccountPeriodKey, getAccountMonthlyStartingBalance } from '@/lib/accountBalance';
 import { Account, Transaction } from '@/types/finance';
 import { BankBadge } from './BankBadge';
 import { AccountModal } from './AccountModal';
@@ -125,7 +126,7 @@ export const MobileAccountsView: React.FC<MobileAccountsViewProps> = ({
         if (tx.accountId === acc.id) {
           if (tx.type === 'income') {
             accProjected += tx.amount;
-          } else if (tx.type === 'expense') {
+          } else if (tx.type === 'expense' && !tx.creditCardId) {
             accProjected -= tx.amount;
           }
         }
@@ -174,22 +175,39 @@ export const MobileAccountsView: React.FC<MobileAccountsViewProps> = ({
   ) => {
     const acc = accounts.find(a => a.id === accountId);
     if (!acc) return;
-    const diff = newBalance - acc.balance;
+    const diff = Number((newBalance - acc.balance).toFixed(2));
     if (diff === 0) return;
 
-    updateAccount(accountId, { balance: newBalance });
+    const periodKey = getAccountPeriodKey(selectedYear, selectedMonth);
 
     if (createTransaction) {
+      const today = new Date();
+      const isCurrentSelectedMonth =
+        today.getFullYear() === selectedYear && today.getMonth() === selectedMonth;
+      const adjustmentDate = isCurrentSelectedMonth
+        ? today.toISOString().split('T')[0]
+        : `${periodKey}-01`;
+
       addTransaction({
         description: reason || 'Reajuste de saldo',
         amount: Math.abs(diff),
-        date: new Date().toISOString().split('T')[0],
+        date: adjustmentDate,
         type: diff > 0 ? 'income' : 'expense',
         categoryId: diff > 0 ? 'cat-other-inc' : 'cat-other-exp',
         accountId: accountId,
         paid: true,
         notes: `Ajuste manual de saldo (${diff > 0 ? '+' : ''}${formatCurrency(diff)})`,
       });
+    } else {
+      const currentStarting = getAccountMonthlyStartingBalance(acc, selectedYear, selectedMonth);
+      const nextStarting = Number((currentStarting + diff).toFixed(2));
+      const nextMap = { ...(acc.monthlyStartingBalances || {}) };
+      if (nextStarting === 0) {
+        delete nextMap[periodKey];
+      } else {
+        nextMap[periodKey] = nextStarting;
+      }
+      updateAccount(accountId, { monthlyStartingBalances: nextMap });
     }
   };
 

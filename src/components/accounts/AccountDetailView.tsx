@@ -5,8 +5,9 @@ import { Account, Transaction, CreditCard } from '@/types/finance';
 import { useFinance } from '@/context/FinanceContext';
 import { formatCurrency, formatDateBR } from '@/lib/utils';
 import { BankBadge } from './BankBadge';
+import { StartingMonthBalanceModal } from './StartingMonthBalanceModal';
 import { useAccountStatement } from '@/hooks/useAccountStatement';
-import { isTransactionInInvoicePeriod, getTransactionInvoicePeriod } from '@/lib/invoiceHelpers';
+import { getAccountPeriodKey } from '@/lib/accountBalance';
 import {
   ArrowLeft,
   ChevronLeft,
@@ -18,11 +19,9 @@ import {
   CheckCircle2,
   Clock,
   ArrowRightLeft,
-  TrendingUp,
-  TrendingDown,
-  Wallet,
   CreditCard as CreditCardIcon,
-  CheckCheck,
+  Flag,
+  Pencil,
 } from 'lucide-react';
 
 interface AccountDetailViewProps {
@@ -54,23 +53,37 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({
     setSelectedMonth,
     setSelectedYear,
     categories,
-    creditCards,
     updateTransaction,
-    updateTransactionsBatch,
-    addTransaction,
-    updateCreditCard,
+    updateAccount,
   } = useFinance();
 
   const [searchTerm, setSearchTerm] = useState('');
   const [isAccountDropdownOpen, setIsAccountDropdownOpen] = useState(false);
+  const [isStartingBalanceModalOpen, setIsStartingBalanceModalOpen] = useState(false);
 
   const {
     statementTxs,
     startingBalanceOfMonth,
     totalIncomeMonth,
     totalExpenseMonth,
+    monthNetFlow,
     finalBalanceOfMonth,
   } = useAccountStatement(account, transactions, selectedYear, selectedMonth);
+
+  const periodKey = getAccountPeriodKey(selectedYear, selectedMonth);
+  const firstDayOfMonthStr = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}-01`;
+
+  const handleSaveStartingBalance = (newValue: number) => {
+    const nextMap = { ...(account.monthlyStartingBalances || {}) };
+    if (newValue === 0) {
+      delete nextMap[periodKey];
+    } else {
+      nextMap[periodKey] = newValue;
+    }
+    updateAccount(account.id, {
+      monthlyStartingBalances: nextMap,
+    });
+  };
 
   // Normalização de texto sem acentos para busca
   const normalize = (text: string) =>
@@ -188,6 +201,28 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({
           </div>
 
           <button
+            type="button"
+            onClick={() => setIsStartingBalanceModalOpen(true)}
+            className="flex items-center gap-1.5 px-3 py-2 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 rounded-2xl text-xs font-semibold transition-all cursor-pointer"
+            title="Definir ou editar o saldo inicial deste mês"
+          >
+            <Flag className="w-3.5 h-3.5 text-indigo-400" />
+            <span>Iniciando o Mês:</span>
+            <span
+              className={`font-bold ${
+                startingBalanceOfMonth > 0
+                  ? 'text-emerald-400'
+                  : startingBalanceOfMonth < 0
+                    ? 'text-rose-400'
+                    : 'text-slate-200'
+              }`}
+            >
+              {formatCurrency(startingBalanceOfMonth)}
+            </span>
+            <Pencil className="w-3 h-3 text-indigo-400/80 ml-0.5" />
+          </button>
+
+          <button
             onClick={() => onOpenNewTransaction(account.id, 'income')}
             className="flex items-center gap-1.5 px-3 py-2 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded-2xl text-xs font-bold transition-all cursor-pointer"
           >
@@ -234,8 +269,8 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({
         {/* Balanço do Mês */}
         <div className="bg-[#18181b]/90 border border-slate-800/80 p-4 rounded-3xl shadow-xl">
           <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">Balanço do Mês</span>
-          <div className={`text-xl font-bold mt-1 ${finalBalanceOfMonth >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-            {formatCurrency(finalBalanceOfMonth)}
+          <div className={`text-xl font-bold mt-1 ${monthNetFlow >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+            {formatCurrency(monthNetFlow)}
           </div>
           <span className="text-[11px] text-slate-500 mt-1 block">Entradas menos saídas deste mês</span>
         </div>
@@ -243,10 +278,14 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({
         {/* Saldo Atual da Conta */}
         <div className="bg-[#18181b]/90 border border-slate-800/80 p-4 rounded-3xl shadow-xl">
           <span className="text-xs font-semibold text-slate-300 uppercase tracking-wider block">Saldo Atual da Conta</span>
-          <div className={`text-xl font-bold mt-1 ${(account.balance || 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-            {formatCurrency(account.balance || 0)}
+          <div className={`text-xl font-bold mt-1 ${finalBalanceOfMonth >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+            {formatCurrency(finalBalanceOfMonth)}
           </div>
-          <span className="text-[11px] text-slate-500 mt-1 block">Saldo real disponível na conta</span>
+          <span className="text-[11px] text-slate-500 mt-1 block">
+            {startingBalanceOfMonth !== 0
+              ? `Iniciando o mês (${formatCurrency(startingBalanceOfMonth)}) + balanço`
+              : 'Saldo real do mês na conta'}
+          </span>
         </div>
       </div>
 
@@ -283,117 +322,187 @@ export const AccountDetailView: React.FC<AccountDetailViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/50">
-              {filteredTxs.length === 0 ? (
+              {filteredTxs.length === 0 && searchTerm.trim() && !normalize('iniciando o mes abertura saldo inicial').includes(normalize(searchTerm)) ? (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-slate-500">
                     Nenhuma transação encontrada nesta conta para este mês.
                   </td>
                 </tr>
               ) : (
-                filteredTxs.map(tx => {
-                  const category = categories.find(c => c.id === tx.categoryId);
-                  const isIncome = tx.type === 'income' || (tx.type === 'transfer' && tx.destinationAccountId === account.id);
-                  const isCardInvoice = /^Pagamento de Fatura\s*-\s*/i.test(tx.description);
+                <>
+                  {filteredTxs.map(tx => {
+                    const category = categories.find(c => c.id === tx.categoryId);
+                    const isIncome = tx.type === 'income' || (tx.type === 'transfer' && tx.destinationAccountId === account.id);
+                    const isCardInvoice = /^Pagamento de Fatura\s*-\s*/i.test(tx.description);
 
-                  return (
-                    <tr
-                      key={tx.id}
-                      onClick={() => onEditTransaction(tx)}
-                      className={`transition-colors cursor-pointer group ${
-                        isCardInvoice
-                          ? 'bg-sky-500/10 hover:bg-sky-500/20 border-l-2 border-l-sky-400'
-                          : 'hover:bg-slate-800/40'
-                      }`}
-                    >
-                      {/* Status */}
-                      <td className="py-3 px-4">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            updateTransaction(tx.id, { paid: !tx.paid });
-                          }}
-                          className="flex items-center gap-1.5 cursor-pointer"
-                          title={tx.paid ? 'Efetivado (Clique para desmarcar)' : 'Pendente (Clique para efetivar)'}
-                        >
-                          {tx.paid ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                          ) : (
-                            <Clock className="w-4 h-4 text-amber-400" />
+                    return (
+                      <tr
+                        key={tx.id}
+                        onClick={() => onEditTransaction(tx)}
+                        className={`transition-colors cursor-pointer group ${
+                          isCardInvoice
+                            ? 'bg-sky-500/10 hover:bg-sky-500/20 border-l-2 border-l-sky-400'
+                            : 'hover:bg-slate-800/40'
+                        }`}
+                      >
+                        {/* Status */}
+                        <td className="py-3 px-4">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              updateTransaction(tx.id, { paid: !tx.paid });
+                            }}
+                            className="flex items-center gap-1.5 cursor-pointer"
+                            title={tx.paid ? 'Efetivado (Clique para desmarcar)' : 'Pendente (Clique para efetivar)'}
+                          >
+                            {tx.paid ? (
+                              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                            ) : (
+                              <Clock className="w-4 h-4 text-amber-400" />
+                            )}
+                            <span className={tx.paid ? 'text-emerald-400 text-[11px]' : 'text-amber-400 text-[11px]'}>
+                              {tx.paid ? 'Efetivado' : 'Pendente'}
+                            </span>
+                          </button>
+                        </td>
+
+                        {/* Data */}
+                        <td className="py-3 px-4 text-slate-300 font-medium whitespace-nowrap">
+                          {formatDateBR(tx.date)}
+                        </td>
+
+                        {/* Descrição */}
+                        <td className="py-3 px-4">
+                          <div className="font-semibold text-white group-hover:text-emerald-300 transition-colors">
+                            {tx.description}
+                          </div>
+                          {tx.notes && (
+                            <div className="text-[11px] text-slate-400 truncate max-w-xs">{tx.notes}</div>
                           )}
-                          <span className={tx.paid ? 'text-emerald-400 text-[11px]' : 'text-amber-400 text-[11px]'}>
-                            {tx.paid ? 'Efetivado' : 'Pendente'}
+                        </td>
+
+                        {/* Conta / Cartão */}
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          {tx.type === 'transfer' ? (
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[11px] font-medium bg-blue-500/10 text-blue-300 border border-blue-500/30">
+                              <ArrowRightLeft className="w-3 h-3 text-blue-400" />
+                              <span>Transferência</span>
+                            </span>
+                          ) : /^Pagamento de Fatura\s*-\s*/i.test(tx.description) ? (
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[11px] font-medium bg-cyan-500/10 text-cyan-300 border border-cyan-500/30">
+                              <CreditCardIcon className="w-3 h-3 text-cyan-400" />
+                              <span>Fatura Cartão</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[11px] font-medium bg-slate-800 text-slate-300 border border-slate-700/60">
+                              <BankBadge institution={account.institution} name={account.name} color={account.color} size="sm" />
+                              <span>{account.name}</span>
+                            </span>
+                          )}
+                        </td>
+
+                        {/* Categoria */}
+                        <td className="py-3 px-4">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-medium bg-slate-800 text-slate-300 border border-slate-700/60">
+                            {category?.name || 'Geral'}
                           </span>
-                        </button>
-                      </td>
+                        </td>
 
-                      {/* Data */}
-                      <td className="py-3 px-4 text-slate-300 font-medium whitespace-nowrap">
-                        {formatDateBR(tx.date)}
-                      </td>
+                        {/* Valor do Lançamento */}
+                        <td className={`py-3 px-4 text-right font-bold whitespace-nowrap ${
+                          isIncome ? 'text-emerald-400' : 'text-rose-400'
+                        }`}>
+                          {isIncome ? `+ ${formatCurrency(tx.amount)}` : `- ${formatCurrency(tx.amount)}`}
+                        </td>
 
-                      {/* Descrição */}
+                        {/* Coluna Saldo Resultante (Histórico da Conta) */}
+                        <td className="py-3 px-4 text-right font-semibold whitespace-nowrap text-slate-200">
+                          {tx.paid ? (
+                            <span className={tx.runningBalance >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                              {formatCurrency(tx.runningBalance)}
+                            </span>
+                          ) : (
+                            <span className="text-slate-500 text-[11px] italic">Pendente</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+
+                  {/* Linha Especial: Iniciando o Mês (Abertura editável do extrato) */}
+                  {(!searchTerm.trim() || normalize('iniciando o mes abertura saldo inicial').includes(normalize(searchTerm))) && (
+                    <tr
+                      onClick={() => setIsStartingBalanceModalOpen(true)}
+                      className="bg-indigo-500/10 hover:bg-indigo-500/20 border-l-2 border-l-indigo-400 transition-colors cursor-pointer group"
+                      title="Clique para editar o valor de Iniciando o Mês"
+                    >
                       <td className="py-3 px-4">
-                        <div className="font-semibold text-white group-hover:text-emerald-300 transition-colors">
-                          {tx.description}
-                        </div>
-                        {tx.notes && (
-                          <div className="text-[11px] text-slate-400 truncate max-w-xs">{tx.notes}</div>
-                        )}
-                      </td>
-
-                      {/* Conta / Cartão */}
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        {tx.type === 'transfer' ? (
-                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[11px] font-medium bg-blue-500/10 text-blue-300 border border-blue-500/30">
-                            <ArrowRightLeft className="w-3 h-3 text-blue-400" />
-                            <span>Transferência</span>
-                          </span>
-                        ) : /^Pagamento de Fatura\s*-\s*/i.test(tx.description) ? (
-                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[11px] font-medium bg-cyan-500/10 text-cyan-300 border border-cyan-500/30">
-                            <CreditCardIcon className="w-3 h-3 text-cyan-400" />
-                            <span>Fatura Cartão</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[11px] font-medium bg-slate-800 text-slate-300 border border-slate-700/60">
-                            <BankBadge institution={account.institution} name={account.name} color={account.color} size="sm" />
-                            <span>{account.name}</span>
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Categoria */}
-                      <td className="py-3 px-4">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-medium bg-slate-800 text-slate-300 border border-slate-700/60">
-                          {category?.name || 'Geral'}
+                        <span className="inline-flex items-center gap-1.5 text-indigo-300 text-[11px] font-medium">
+                          <Flag className="w-3.5 h-3.5 text-indigo-400" />
+                          <span>Abertura</span>
                         </span>
                       </td>
-
-                      {/* Valor do Lançamento */}
-                      <td className={`py-3 px-4 text-right font-bold whitespace-nowrap ${
-                        isIncome ? 'text-emerald-400' : 'text-rose-400'
-                      }`}>
-                        {isIncome ? `+ ${formatCurrency(tx.amount)}` : `- ${formatCurrency(tx.amount)}`}
+                      <td className="py-3 px-4 text-slate-300 font-medium whitespace-nowrap">
+                        {formatDateBR(firstDayOfMonthStr)}
                       </td>
-
-                      {/* Coluna Saldo Resultante (Histórico da Conta) */}
-                      <td className="py-3 px-4 text-right font-semibold whitespace-nowrap text-slate-200">
-                        {tx.paid ? (
-                          <span className={tx.runningBalance >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
-                            {formatCurrency(tx.runningBalance)}
-                          </span>
-                        ) : (
-                          <span className="text-slate-500 text-[11px] italic">Pendente</span>
-                        )}
+                      <td className="py-3 px-4">
+                        <div className="font-semibold text-white group-hover:text-indigo-300 transition-colors flex items-center gap-1.5">
+                          <span>Iniciando o Mês</span>
+                          <Pencil className="w-3 h-3 text-indigo-400 opacity-80" />
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          Saldo inicial definido para {MONTH_NAMES[selectedMonth]} {selectedYear} · Clique para editar
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[11px] font-medium bg-slate-800 text-slate-300 border border-slate-700/60">
+                          <BankBadge institution={account.institution} name={account.name} color={account.color} size="sm" />
+                          <span>{account.name}</span>
+                        </span>
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-medium bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                          Abertura do Mês
+                        </span>
+                      </td>
+                      <td
+                        className={`py-3 px-4 text-right font-bold whitespace-nowrap ${
+                          startingBalanceOfMonth > 0
+                            ? 'text-emerald-400'
+                            : startingBalanceOfMonth < 0
+                              ? 'text-rose-400'
+                              : 'text-slate-300'
+                        }`}
+                      >
+                        {startingBalanceOfMonth > 0
+                          ? `+ ${formatCurrency(startingBalanceOfMonth)}`
+                          : formatCurrency(startingBalanceOfMonth)}
+                      </td>
+                      <td className="py-3 px-4 text-right font-semibold whitespace-nowrap">
+                        <span className={startingBalanceOfMonth >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                          {formatCurrency(startingBalanceOfMonth)}
+                        </span>
                       </td>
                     </tr>
-                  );
-                })
+                  )}
+                </>
               )}
             </tbody>
           </table>
         </div>
       </div>
+
+      {/* Modal para definir/editar Iniciando o Mês */}
+      <StartingMonthBalanceModal
+        isOpen={isStartingBalanceModalOpen}
+        onClose={() => setIsStartingBalanceModalOpen(false)}
+        account={account}
+        monthLabel={MONTH_NAMES[selectedMonth]}
+        year={selectedYear}
+        currentStartingBalance={startingBalanceOfMonth}
+        onSave={handleSaveStartingBalance}
+      />
     </div>
   );
 };

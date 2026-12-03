@@ -6,6 +6,7 @@ import { Category, AnnualBudgetBaseline, Transaction } from '@/types/finance';
 import { formatCurrency } from '@/lib/utils';
 import { reconcileAllDecreasingExpenses, getMatchingNanoName, normalizeKey } from '@/lib/decreasingExpenses';
 import { getTransactionInvoicePeriod, isSameId } from '@/lib/invoiceHelpers';
+import { calculateAccountMonthlyBalance } from '@/lib/accountBalance';
 import { fetchBaselinesByYear, saveBudgetBaseline, updateBudgetBaseline, deleteBudgetBaseline } from '@/lib/supabase/baselineService';
 import { BaselineManageModal } from './BaselineManageModal';
 import { AnnualReportDrilldownPopover, DrilldownPopoverTarget } from './AnnualReportDrilldownPopover';
@@ -27,6 +28,7 @@ import {
   Eye,
   PiggyBank,
   Percent,
+  Wallet,
 } from 'lucide-react';
 
 const MONTH_SHORT_NAMES = [
@@ -40,10 +42,21 @@ interface AnnualMatrixReportViewProps {
 }
 
 export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ onBack, onEditTransaction }) => {
-  const { transactions, categories, creditCards, selectedMonth, selectedYear: currentYear, userId } = useFinance();
+  const { transactions, categories, creditCards, accounts, selectedMonth, selectedYear: currentYear, userId } = useFinance();
   const [reportYear, setReportYear] = useState<number>(currentYear || new Date().getFullYear());
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
   const [expandedSubcategories, setExpandedSubcategories] = useState<Record<string, boolean>>({});
+  const [collapsedSections, setCollapsedSections] = useState<{
+    income: boolean;
+    expense: boolean;
+    investment: boolean;
+    accounts: boolean;
+  }>({
+    income: false,
+    expense: false,
+    investment: false,
+    accounts: true,
+  });
   const [activeTab, setActiveTab] = useState<'all' | 'expense' | 'income' | 'investment' | 'compare'>('all');
   const [drilldownTarget, setDrilldownTarget] = useState<DrilldownPopoverTarget | null>(null);
   const [showRevenuePercentages, setShowRevenuePercentages] = useState(false);
@@ -169,7 +182,12 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
     setExpandedSubcategories(prev => ({ ...prev, [subId]: !prev[subId] }));
   };
 
+  const toggleSection = (section: 'income' | 'expense' | 'investment' | 'accounts') => {
+    setCollapsedSections(prev => ({ ...prev, [section]: !prev[section] }));
+  };
+
   const expandAll = () => {
+    setCollapsedSections({ income: false, expense: false, investment: false, accounts: false });
     const nextCats: Record<string, boolean> = {};
     const nextSubs: Record<string, boolean> = {};
     activeCategories.forEach(c => {
@@ -184,9 +202,40 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
   };
 
   const collapseAll = () => {
-    setExpandedCategories({});
-    setExpandedSubcategories({});
+    const hasExpandedNodes =
+      Object.values(expandedCategories).some(Boolean) ||
+      Object.values(expandedSubcategories).some(Boolean);
+    if (hasExpandedNodes) {
+      setExpandedCategories({});
+      setExpandedSubcategories({});
+    } else {
+      setCollapsedSections({ income: true, expense: true, investment: true, accounts: true });
+    }
   };
+
+  // Cálculo em tempo real do Saldo Geral das Contas mês a mês (JAN-DEZ) e por conta individual
+  const accountsMonthlySummary = useMemo(() => {
+    const activeAccs = accounts.filter(a => !a.isArchived);
+    const totalByMonth: number[] = Array(12).fill(0);
+    const rows = activeAccs.map(acc => {
+      const monthlyBalances: number[] = [];
+      for (let m = 0; m < 12; m++) {
+        const { currentBalance } = calculateAccountMonthlyBalance(acc, transactions, reportYear, m);
+        monthlyBalances.push(currentBalance);
+        if (acc.includeInTotal) {
+          totalByMonth[m] = Number((totalByMonth[m] + currentBalance).toFixed(2));
+        }
+      }
+      return { account: acc, monthlyBalances };
+    });
+    const refMonthIdx = isCurrentYear ? currentMonthIndex : 11;
+    return {
+      rows,
+      totalByMonth,
+      closingTotal: totalByMonth[refMonthIdx] || 0,
+      refMonthIdx,
+    };
+  }, [accounts, transactions, reportYear, isCurrentYear, currentMonthIndex]);
 
   // Mapa rápido de transações por Mês e por Categoria/Subcategoria
   // monthIndex (0..11) -> { [categoryId]: number }
@@ -1454,9 +1503,18 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
               {/* ================= SEÇÃO: RECEITAS ================= */}
               {(activeTab === 'all' || activeTab === 'income' || activeTab === 'compare') && (
                 <>
-                  <tr className="bg-emerald-950/40 text-emerald-300 font-bold border-t border-b border-emerald-500/30">
+                  <tr
+                    onClick={() => toggleSection('income')}
+                    className="bg-emerald-950/40 hover:bg-emerald-950/60 text-emerald-300 font-bold border-t border-b border-emerald-500/30 cursor-pointer transition-colors select-none"
+                    title={collapsedSections.income ? 'Expandir receitas' : 'Recolher receitas'}
+                  >
                     <td className="p-2.5 pl-3 sticky left-0 z-10 bg-emerald-950/90 border-r border-slate-800 shadow-[2px_0_5px_rgba(0,0,0,0.5)]">
                       <div className="flex items-center gap-2">
+                        {collapsedSections.income ? (
+                          <ChevronRight className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        )}
                         <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
                         <span>RECEITAS</span>
                       </div>
@@ -1472,7 +1530,7 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                   </tr>
 
                   {/* Categorias de Receita */}
-                  {displayIncomeCategories.map(cat => {
+                  {!collapsedSections.income && displayIncomeCategories.map(cat => {
                     const annualTot = cat.total;
                     const subs = cat.subcategories;
                     const isExpanded = Boolean(expandedCategories[cat.id]);
@@ -1635,9 +1693,18 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
               {/* ================= SEÇÃO: DESPESAS ================= */}
               {(activeTab === 'all' || activeTab === 'expense' || activeTab === 'compare') && (
                 <>
-                  <tr className="bg-rose-950/40 text-rose-300 font-bold border-t border-b border-rose-500/30">
+                  <tr
+                    onClick={() => toggleSection('expense')}
+                    className="bg-rose-950/40 hover:bg-rose-950/60 text-rose-300 font-bold border-t border-b border-rose-500/30 cursor-pointer transition-colors select-none"
+                    title={collapsedSections.expense ? 'Expandir despesas' : 'Recolher despesas'}
+                  >
                     <td className="p-2.5 pl-3 sticky left-0 z-10 bg-rose-950/90 border-r border-slate-800 shadow-[2px_0_5px_rgba(0,0,0,0.5)]">
                       <div className="flex items-center gap-2">
+                        {collapsedSections.expense ? (
+                          <ChevronRight className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                        )}
                         <TrendingDown className="w-3.5 h-3.5 text-rose-400" />
                         <span>DESPESAS / CONTAS</span>
                       </div>
@@ -1653,7 +1720,7 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                   </tr>
 
                   {/* Categorias de Despesas */}
-                  {displayExpenseCategories.map(cat => {
+                  {!collapsedSections.expense && displayExpenseCategories.map(cat => {
                     const annualTot = cat.total;
                     const subs = cat.subcategories;
                     const isExpanded = Boolean(expandedCategories[cat.id]);
@@ -1825,9 +1892,18 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
               {/* ================= SEÇÃO: INVESTIMENTOS ================= */}
               {(activeTab === 'all' || activeTab === 'investment' || activeTab === 'compare') && (
                 <>
-                  <tr className="bg-gradient-to-r from-sky-950/60 to-slate-900/90 font-bold border-t-2 border-sky-900/60">
+                  <tr
+                    onClick={() => toggleSection('investment')}
+                    className="bg-gradient-to-r from-sky-950/60 to-slate-900/90 hover:from-sky-950/80 font-bold border-t-2 border-sky-900/60 cursor-pointer transition-colors select-none"
+                    title={collapsedSections.investment ? 'Expandir investimentos' : 'Recolher investimentos'}
+                  >
                     <td className="p-3 pl-3 sticky left-0 z-10 bg-sky-950/90 border-r border-sky-900/80 text-sky-300 shadow-[2px_0_5px_rgba(0,0,0,0.5)]">
                       <div className="flex items-center gap-2">
+                        {collapsedSections.investment ? (
+                          <ChevronRight className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                        )}
                         <PiggyBank className="w-3.5 h-3.5 text-sky-400" />
                         <span>INVESTIMENTOS</span>
                       </div>
@@ -1849,7 +1925,7 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                   </tr>
 
                   {/* Linhas de Categorias de Investimento */}
-                  {displayInvestmentCategories.map(cat => {
+                  {!collapsedSections.investment && displayInvestmentCategories.map(cat => {
                     const isExpanded = Boolean(expandedCategories[cat.id]);
                     const annualTot = cat.total;
                     const subs = cat.subcategories;
@@ -2020,36 +2096,8 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
               {/* ================= SEÇÃO: RESULTADOS E FLUXO ================= */}
               {(activeTab === 'all' || activeTab === 'compare') && (
                 <>
-                  {/* Linha Operacional: Resultado antes dos Investimentos */}
-                  <tr className="bg-slate-950/80 font-bold border-t-2 border-slate-700 text-xs">
-                    <td className="p-2.5 pl-3 sticky left-0 z-10 bg-slate-950 border-r border-slate-800 text-slate-300 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">
-                      <div className="flex items-center gap-2">
-                        <MinusCircle className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        <span className="whitespace-nowrap">SALDO PARCIAL (S/ INVESTIMENTOS)</span>
-                      </div>
-                    </td>
-                    {displayOperatingTotals.map((op, idx) => (
-                      <td
-                        key={idx}
-                        className={getCurrentMonthColClass(
-                          idx,
-                          `p-2 text-right tabular-nums font-semibold ${op >= 0 ? 'text-emerald-400' : 'text-rose-400'}`
-                        )}
-                      >
-                        {formatCurrency(op)}
-                      </td>
-                    ))}
-                    <td
-                      className={`p-2 text-right tabular-nums font-bold border-l border-slate-800 ${
-                        (totalAnnualIncome - totalAnnualExpense) >= 0 ? 'text-emerald-400 bg-emerald-950/20' : 'text-rose-400 bg-rose-950/20'
-                      }`}
-                    >
-                      {formatCurrency(totalAnnualIncome - totalAnnualExpense)}
-                    </td>
-                  </tr>
-
                   {/* Linha 1: Fluxo de Caixa Líquido do Mês (Após Investimentos) */}
-                  <tr className="bg-slate-950/90 font-bold border-t border-slate-700">
+                  <tr className="bg-slate-950/90 font-bold border-t-2 border-slate-700">
                     <td className="p-3 pl-3 sticky left-0 z-10 bg-slate-950 border-r border-slate-800 text-white shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">
                       <div className="flex items-center gap-2">
                         <MinusCircle className="w-3.5 h-3.5 text-teal-400 shrink-0" />
@@ -2114,6 +2162,103 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                       )}
                     </td>
                   </tr>
+
+                  {/* ================= SEÇÃO: SALDO GERAL DAS CONTAS ================= */}
+                  <tr
+                    onClick={() => toggleSection('accounts')}
+                    className="bg-emerald-950/35 hover:bg-emerald-950/55 font-bold border-t-2 border-emerald-500/40 cursor-pointer transition-colors select-none"
+                    title={collapsedSections.accounts ? 'Expandir saldo por conta' : 'Recolher contas'}
+                  >
+                    <td className="p-3 pl-3 sticky left-0 z-10 bg-emerald-950/90 border-r border-slate-800 text-emerald-300 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">
+                      <div className="flex items-center gap-2">
+                        {collapsedSections.accounts ? (
+                          <ChevronRight className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        )}
+                        <Wallet className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        <span className="whitespace-nowrap">SALDO GERAL DAS CONTAS</span>
+                      </div>
+                    </td>
+                    {accountsMonthlySummary.totalByMonth.map((bal, idx) => (
+                      <td
+                        key={idx}
+                        className={getCurrentMonthColClass(
+                          idx,
+                          `p-2.5 text-right tabular-nums font-bold ${
+                            bal > 0 ? 'text-emerald-400' : bal < 0 ? 'text-rose-400' : 'text-slate-400'
+                          }`
+                        )}
+                      >
+                        {formatCurrency(bal)}
+                      </td>
+                    ))}
+                    <td
+                      className={`p-2.5 text-right tabular-nums font-black border-l border-slate-800 ${
+                        accountsMonthlySummary.closingTotal >= 0
+                          ? 'text-emerald-400 bg-emerald-950/60'
+                          : 'text-rose-400 bg-rose-950/50'
+                      }`}
+                      title={`Saldo consolidado em ${MONTH_SHORT_NAMES[accountsMonthlySummary.refMonthIdx]}/${reportYear}`}
+                    >
+                      {formatCurrency(accountsMonthlySummary.closingTotal)}
+                    </td>
+                  </tr>
+
+                  {/* Sub-linhas das Contas Individuais (Itaú, Dinheiro, Ticket, etc.) */}
+                  {!collapsedSections.accounts &&
+                    accountsMonthlySummary.rows.map(({ account: acc, monthlyBalances }) => {
+                      const closingAccBal = monthlyBalances[accountsMonthlySummary.refMonthIdx] || 0;
+                      return (
+                        <tr
+                          key={acc.id}
+                          className="bg-slate-950/50 hover:bg-slate-800/35 transition-colors text-xs"
+                        >
+                          <td className="p-2.5 pl-9 sticky left-0 z-10 bg-slate-900/95 border-r border-slate-800 text-slate-200 font-medium shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className="w-2.5 h-2.5 rounded-full shrink-0"
+                                style={{ backgroundColor: acc.color || '#10b981' }}
+                              />
+                              <span className="truncate">{acc.name}</span>
+                              {!acc.includeInTotal && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-normal">
+                                  Fora do total
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          {monthlyBalances.map((val, mIdx) => (
+                            <td
+                              key={mIdx}
+                              className={getCurrentMonthColClass(
+                                mIdx,
+                                `p-2 text-right tabular-nums font-medium ${
+                                  val > 0
+                                    ? 'text-emerald-400/90'
+                                    : val < 0
+                                      ? 'text-rose-400/90'
+                                      : 'text-slate-500'
+                                }`
+                              )}
+                            >
+                              {val === 0 ? '-' : formatCurrency(val)}
+                            </td>
+                          ))}
+                          <td
+                            className={`p-2 text-right tabular-nums font-bold border-l border-slate-800 bg-slate-900/60 ${
+                              closingAccBal > 0
+                                ? 'text-emerald-400'
+                                : closingAccBal < 0
+                                  ? 'text-rose-400'
+                                  : 'text-slate-400'
+                            }`}
+                          >
+                            {formatCurrency(closingAccBal)}
+                          </td>
+                        </tr>
+                      );
+                    })}
                 </>
               )}
             </tbody>
