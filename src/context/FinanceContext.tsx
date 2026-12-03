@@ -39,7 +39,7 @@ import { normalizeTransactionsInvoiceDates, getTransactionInvoicePeriod, isSameI
 import { reconcileAllDecreasingExpenses } from '@/lib/decreasingExpenses';
 import { calculateAccountMonthlyBalance } from '@/lib/accountBalance';
 import { getSupabaseClient } from '@/lib/supabase/client';
-import { ensureValidUUID, upsertTransactionsDirectlyToSupabase, upsertCreditCardDirectlyToSupabase, upsertAccountDirectlyToSupabase, loadUserPreferencesFromSupabase, upsertUserPreferencesToSupabase } from '@/lib/supabase/syncService';
+import { ensureValidUUID, upsertTransactionsDirectlyToSupabase, upsertCreditCardDirectlyToSupabase, upsertAccountDirectlyToSupabase, upsertCategoriesResilient, loadUserPreferencesFromSupabase, upsertUserPreferencesToSupabase } from '@/lib/supabase/syncService';
 
 interface FinanceContextType {
   users: UserProfile[];
@@ -841,18 +841,9 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
             nano_categories: cat.nanoCategories || [],
           }));
 
-          const { error: catErr } = await supabase.from('categories').upsert(categoriesPayload as any);
+          const { error: catErr } = await upsertCategoriesResilient(supabase, categoriesPayload);
           if (catErr) {
-            const fallbackWithoutTarget = categoriesPayload.map(({ target_revenue_percentage, ...rest }: any) => rest);
-            const { error: fbTargetErr } = await supabase.from('categories').upsert(fallbackWithoutTarget as any);
-            if (fbTargetErr) {
-              const fallbackWithoutNano = fallbackWithoutTarget.map(({ nano_categories, ...rest }: any) => rest);
-              const { error: fbErr } = await supabase.from('categories').upsert(fallbackWithoutNano as any);
-              if (fbErr) {
-                const fallbackMin = fallbackWithoutNano.map(({ is_archived, ...rest }: any) => rest);
-                await supabase.from('categories').upsert(fallbackMin as any);
-              }
-            }
+            console.warn('[FinanceContext] Erro ao persistir categorias no Supabase:', catErr.message);
           }
         }
       }
@@ -1010,6 +1001,24 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updateCategory: (id, up) => {
           entityManager.updateCategory(id, up, setCategories);
           notifyDirectMutation();
+          if (user?.id && up.targetRevenuePercentage !== undefined) {
+            const supabase = getSupabaseClient();
+            if (supabase) {
+              (supabase as any)
+                .from('categories')
+                .update({
+                  target_revenue_percentage:
+                    typeof up.targetRevenuePercentage === 'number' ? up.targetRevenuePercentage : null,
+                })
+                .eq('id', ensureValidUUID(id))
+                .eq('user_id', ensureValidUUID(user.id))
+                .then(({ error }: any) => {
+                  if (error) {
+                    console.warn('[FinanceContext] Erro ao atualizar target_revenue_percentage:', error.message);
+                  }
+                });
+            }
+          }
           setCategories(prev => {
             if (
               up.monthlyBudgets !== undefined ||

@@ -38,6 +38,44 @@ export const ensureValidUUID = (id?: string | null): string => {
   return `00000000-0000-4000-8000-${hex.repeat(2).substring(0, 12)}`
 }
 
+// Helper resiliente para upsert de categorias: se alguma coluna opcional não existir no banco,
+// remove APENAS a coluna reportada no erro do PostgreSQL/PostgREST, preservando target_revenue_percentage.
+export const upsertCategoriesResilient = async (
+  supabase: ReturnType<typeof getSupabaseClient>,
+  categoriesPayload: Record<string, any>[]
+): Promise<{ error: any | null }> => {
+  if (!supabase || categoriesPayload.length === 0) return { error: null }
+
+  let currentPayload = categoriesPayload
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const { error } = await supabase.from('categories').upsert(currentPayload as any)
+    if (!error) return { error: null }
+
+    const msg = String(error.message || '')
+    // Detecta o nome exato da coluna ausente em mensagens do PostgREST ou PostgreSQL
+    const missingColMatch =
+      msg.match(/Could not find the '([^']+)' column/i) ||
+      msg.match(/column "([^"]+)" of relation "categories" does not exist/i) ||
+      msg.match(/column categories\.([a-z0-9_]+) does not exist/i)
+
+    if (missingColMatch && missingColMatch[1]) {
+      const colToStrip = missingColMatch[1]
+      if (colToStrip in currentPayload[0]) {
+        currentPayload = currentPayload.map(row => {
+          const copy = { ...row }
+          delete copy[colToStrip]
+          return copy
+        })
+        continue
+      }
+    }
+
+    return { error }
+  }
+
+  return { error: null }
+}
+
 // 1. Sincronização Geral para Nuvem (Supabase)
 export const syncAllToSupabase = async (data: {
   currentUser: UserProfile
@@ -93,22 +131,9 @@ export const syncAllToSupabase = async (data: {
           nano_categories: cat.nanoCategories || [],
         }
       })
-      const { error: catErr } = await supabase.from('categories').upsert(categoriesPayload as any)
+      const { error: catErr } = await upsertCategoriesResilient(supabase, categoriesPayload)
       if (catErr) {
-        // Fallback 1: tenta sem target_revenue_percentage caso a tabela ainda não tenha a coluna
-        const fallbackWithoutTarget = categoriesPayload.map(({ target_revenue_percentage, ...rest }: any) => rest)
-        const { error: fbTargetErr } = await supabase.from('categories').upsert(fallbackWithoutTarget as any)
-        if (fbTargetErr) {
-          // Fallback 2: tenta sem nano_categories
-          const fallbackWithoutNano = fallbackWithoutTarget.map(({ nano_categories, ...rest }: any) => rest)
-          const { error: fbNanoErr } = await supabase.from('categories').upsert(fallbackWithoutNano as any)
-          if (fbNanoErr) {
-            // Fallback 3: tenta sem nano_categories e sem is_archived
-            const fallbackMinimal = fallbackWithoutNano.map(({ is_archived, ...rest }: any) => rest)
-            const { error: fbMinErr } = await supabase.from('categories').upsert(fallbackMinimal as any)
-            if (fbMinErr) console.warn('[Supabase Sync] Erro no fallback de categorias:', fbMinErr.message)
-          }
-        }
+        console.warn('[Supabase Sync] Erro ao sincronizar categorias:', catErr.message)
       }
 
       // Persistir também o mapa de tetos mensais e nano-categorias nos metadados do usuário para redundância e resiliência

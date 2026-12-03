@@ -247,15 +247,24 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
     const catMonthTotals: Record<string, number[]> = {};
     // nanoMonthTotals[subcategoryId][nanoKey] = [m0, m1, ..., m11]
     const nanoMonthTotals: Record<string, Record<string, number[]>> = {};
+    const catMonthPaidStatus: Record<string, { count: number; unpaid: number }[]> = {};
+    const nanoMonthPaidStatus: Record<string, Record<string, { count: number; unpaid: number }[]>> = {};
+
+    const createEmptyPaidStatus = () => Array.from({ length: 12 }, () => ({ count: 0, unpaid: 0 }));
 
     activeCategories.forEach(c => {
       catMonthTotals[c.id] = Array(12).fill(0);
+      catMonthPaidStatus[c.id] = createEmptyPaidStatus();
       if (c.parentId && c.nanoCategories && c.nanoCategories.length > 0) {
         nanoMonthTotals[c.id] = {};
+        nanoMonthPaidStatus[c.id] = {};
         c.nanoCategories.forEach(nano => {
-          nanoMonthTotals[c.id][normalizeKey(nano.name)] = Array(12).fill(0);
+          const nKey = normalizeKey(nano.name);
+          nanoMonthTotals[c.id][nKey] = Array(12).fill(0);
+          nanoMonthPaidStatus[c.id][nKey] = createEmptyPaidStatus();
         });
         nanoMonthTotals[c.id]['_others'] = Array(12).fill(0);
+        nanoMonthPaidStatus[c.id]['_others'] = createEmptyPaidStatus();
       }
     });
 
@@ -269,12 +278,14 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
       // Respeitar o período exato da fatura do cartão ou a data da transação
       let txYear = 0;
       let txMonth = -1; // 0..11
+      let isEffectivelyPaid = Boolean(tx.paid);
 
       if (tx.creditCardId) {
         const card = creditCards.find(c => isSameId(c.id, tx.creditCardId));
         const invoicePeriod = getTransactionInvoicePeriod(tx, card);
         txYear = invoicePeriod.year;
         txMonth = invoicePeriod.month;
+        isEffectivelyPaid = Boolean(tx.paid) || Boolean(card?.manualInvoiceStatus?.[invoicePeriod.periodKey] === 'paid');
       } else if (tx.date) {
         const [yStr, mStr] = tx.date.split('-');
         txYear = parseInt(yStr, 10);
@@ -301,6 +312,12 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
       if (catMonthTotals[targetCatId]) {
         catMonthTotals[targetCatId][txMonth] += tx.amount;
       }
+      if (tx.amount > 0 && catMonthPaidStatus[targetCatId]) {
+        catMonthPaidStatus[targetCatId][txMonth].count += 1;
+        if (!isEffectivelyPaid) {
+          catMonthPaidStatus[targetCatId][txMonth].unpaid += 1;
+        }
+      }
 
       // Se a categoria for subcategoria com nanos registradas, computar também na nano correspondente
       if (matchedCat && matchedCat.parentId && matchedCat.nanoCategories && matchedCat.nanoCategories.length > 0) {
@@ -310,10 +327,15 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
 
         if (nanoMonthTotals[subId]) {
           const isKnownNano = matchedNanoKey && subNanos.some(n => normalizeKey(n.name) === matchedNanoKey);
-          if (isKnownNano && matchedNanoKey && nanoMonthTotals[subId][matchedNanoKey]) {
-            nanoMonthTotals[subId][matchedNanoKey][txMonth] += tx.amount;
-          } else {
-            nanoMonthTotals[subId]['_others'][txMonth] += tx.amount;
+          const resolvedNanoKey = isKnownNano && matchedNanoKey && nanoMonthTotals[subId][matchedNanoKey]
+            ? matchedNanoKey
+            : '_others';
+          nanoMonthTotals[subId][resolvedNanoKey][txMonth] += tx.amount;
+          if (tx.amount > 0 && nanoMonthPaidStatus[subId]?.[resolvedNanoKey]) {
+            nanoMonthPaidStatus[subId][resolvedNanoKey][txMonth].count += 1;
+            if (!isEffectivelyPaid) {
+              nanoMonthPaidStatus[subId][resolvedNanoKey][txMonth].unpaid += 1;
+            }
           }
         }
       }
@@ -339,6 +361,8 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
       monthlyOperatingBalance,
       catMonthTotals,
       nanoMonthTotals,
+      catMonthPaidStatus,
+      nanoMonthPaidStatus,
       monthlyCashFlow,
       monthlyAccumulated,
     };
@@ -602,7 +626,8 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
     type: 'income' | 'expense' | 'investment' | 'net',
     level: 'category' | 'subcategory' | 'nano' = 'category',
     monthIdx?: number,
-    targetPerc?: number
+    targetPerc?: number,
+    isFullyPaid?: boolean
   ) => {
     // Formatação do valor principal
     const formatValue = (val: number) => {
@@ -628,9 +653,33 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
         textClass = 'text-sm font-bold text-sky-400';
       }
     } else if (level === 'subcategory') {
-      textClass = 'text-[11.5px] font-normal text-slate-300';
+      if (isFullyPaid && currentVal > 0) {
+        if (type === 'income') {
+          textClass = 'text-[11.5px] font-normal text-emerald-400/70';
+        } else if (type === 'expense') {
+          textClass = 'text-[11.5px] font-normal text-rose-400/70';
+        } else if (type === 'investment') {
+          textClass = 'text-[11.5px] font-normal text-sky-400/70';
+        } else {
+          textClass = 'text-[11.5px] font-normal text-slate-300';
+        }
+      } else {
+        textClass = 'text-[11.5px] font-normal text-slate-300';
+      }
     } else if (level === 'nano') {
-      textClass = 'text-[10.5px] font-normal text-slate-500';
+      if (isFullyPaid && currentVal > 0) {
+        if (type === 'income') {
+          textClass = 'text-[10.5px] font-normal text-emerald-400/55';
+        } else if (type === 'expense') {
+          textClass = 'text-[10.5px] font-normal text-rose-400/55';
+        } else if (type === 'investment') {
+          textClass = 'text-[10.5px] font-normal text-sky-400/55';
+        } else {
+          textClass = 'text-[10.5px] font-normal text-slate-500';
+        }
+      } else {
+        textClass = 'text-[10.5px] font-normal text-slate-500';
+      }
     }
 
     if (type === 'net') {
@@ -1617,6 +1666,8 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                 </td>
                                 {MONTH_SHORT_NAMES.map((_, m) => {
                                   const val = sub.monthlyValues[m] || 0;
+                                  const subMonthStatus = matrixData.catMonthPaidStatus[sub.id]?.[m];
+                                  const isSubMonthFullyPaid = Boolean(subMonthStatus && subMonthStatus.count > 0 && subMonthStatus.unpaid === 0);
                                   return (
                                     <td
                                       key={m}
@@ -1627,7 +1678,7 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                       )}
                                       title={val > 0 ? `Ver lançamentos de ${sub.name} em ${MONTH_SHORT_NAMES[m]}` : undefined}
                                     >
-                                      {renderCellWithDiff(val, baseSub?.monthly[m], 'income', 'subcategory')}
+                                      {renderCellWithDiff(val, baseSub?.monthly[m], 'income', 'subcategory', undefined, undefined, isSubMonthFullyPaid)}
                                     </td>
                                   );
                                 })}
@@ -1638,7 +1689,18 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                   }`}
                                   title={subAnnual > 0 ? `Ver lançamentos anuais de ${sub.name}` : undefined}
                                 >
-                                  {renderCellWithDiff(subAnnual, baseSub?.total, 'income', 'subcategory')}
+                                  {renderCellWithDiff(
+                                    subAnnual,
+                                    baseSub?.total,
+                                    'income',
+                                    'subcategory',
+                                    undefined,
+                                    undefined,
+                                    Boolean(
+                                      matrixData.catMonthPaidStatus[sub.id]?.some(s => s.count > 0) &&
+                                      matrixData.catMonthPaidStatus[sub.id]?.every(s => s.unpaid === 0)
+                                    )
+                                  )}
                                 </td>
                               </tr>
 
@@ -1647,6 +1709,11 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                 const nanoAnnual = nano.total;
                                 const nanoKey = normalizeKey(nano.name);
                                 const baseNano = compareLookup?.nanoMap[`${sub.id}_${nanoKey}`];
+                                const nanoStatusKey = matrixData.nanoMonthPaidStatus[sub.id]?.[nanoKey] ? nanoKey : '_others';
+                                const nanoPaidArr = matrixData.nanoMonthPaidStatus[sub.id]?.[nanoStatusKey];
+                                const isNanoAnnualFullyPaid = Boolean(
+                                  nanoPaidArr?.some(s => s.count > 0) && nanoPaidArr?.every(s => s.unpaid === 0)
+                                );
 
                                 return (
                                   <tr key={nano.name} className="bg-slate-950/70 hover:bg-slate-800/30 text-[11px] text-slate-500">
@@ -1655,6 +1722,8 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                     </td>
                                     {MONTH_SHORT_NAMES.map((_, m) => {
                                       const val = nano.monthlyValues[m] || 0;
+                                      const nanoMonthStatus = nanoPaidArr?.[m];
+                                      const isNanoMonthFullyPaid = Boolean(nanoMonthStatus && nanoMonthStatus.count > 0 && nanoMonthStatus.unpaid === 0);
                                       return (
                                         <td
                                           key={m}
@@ -1665,7 +1734,7 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                           )}
                                           title={val > 0 ? `Ver lançamentos de ${nano.name} em ${MONTH_SHORT_NAMES[m]}` : undefined}
                                         >
-                                          {renderCellWithDiff(val, baseNano?.monthly[m], 'income', 'nano')}
+                                          {renderCellWithDiff(val, baseNano?.monthly[m], 'income', 'nano', undefined, undefined, isNanoMonthFullyPaid)}
                                         </td>
                                       );
                                     })}
@@ -1676,7 +1745,7 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                       }`}
                                       title={nanoAnnual > 0 ? `Ver lançamentos anuais de ${nano.name}` : undefined}
                                     >
-                                      {renderCellWithDiff(nanoAnnual, baseNano?.total, 'income', 'nano')}
+                                      {renderCellWithDiff(nanoAnnual, baseNano?.total, 'income', 'nano', undefined, undefined, isNanoAnnualFullyPaid)}
                                     </td>
                                   </tr>
                                 );
@@ -1748,7 +1817,7 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                 <span className="truncate">{cat.name}</span>
                               </div>
                               {cat.targetRevenuePercentage ? (
-                                <span className="text-[10.5px] font-bold text-sky-300 bg-sky-950/60 border border-sky-500/40 px-1.5 py-0.5 rounded shrink-0 shadow-sm" title={`Meta de ${cat.targetRevenuePercentage}% da receita mensal`}>
+                                <span className="inline-flex items-center justify-center w-11 text-[10.5px] font-bold text-sky-300 bg-sky-950/60 border border-sky-500/40 py-0.5 rounded shrink-0 shadow-sm tabular-nums" title={`Meta de ${cat.targetRevenuePercentage}% da receita mensal`}>
                                   {cat.targetRevenuePercentage}%
                                 </span>
                               ) : (
@@ -1816,6 +1885,8 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                 </td>
                                 {MONTH_SHORT_NAMES.map((_, m) => {
                                   const val = sub.monthlyValues[m] || 0;
+                                  const subMonthStatus = matrixData.catMonthPaidStatus[sub.id]?.[m];
+                                  const isSubMonthFullyPaid = Boolean(subMonthStatus && subMonthStatus.count > 0 && subMonthStatus.unpaid === 0);
                                   return (
                                     <td
                                       key={m}
@@ -1826,7 +1897,7 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                       )}
                                       title={val > 0 ? `Ver lançamentos de ${sub.name} em ${MONTH_SHORT_NAMES[m]}` : undefined}
                                     >
-                                      {renderCellWithDiff(val, baseSub?.monthly[m], 'expense', 'subcategory')}
+                                      {renderCellWithDiff(val, baseSub?.monthly[m], 'expense', 'subcategory', undefined, undefined, isSubMonthFullyPaid)}
                                     </td>
                                   );
                                 })}
@@ -1837,7 +1908,18 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                   }`}
                                   title={subAnnual > 0 ? `Ver lançamentos anuais de ${sub.name}` : undefined}
                                 >
-                                  {renderCellWithDiff(subAnnual, baseSub?.total, 'expense', 'subcategory')}
+                                  {renderCellWithDiff(
+                                    subAnnual,
+                                    baseSub?.total,
+                                    'expense',
+                                    'subcategory',
+                                    undefined,
+                                    undefined,
+                                    Boolean(
+                                      matrixData.catMonthPaidStatus[sub.id]?.some(s => s.count > 0) &&
+                                      matrixData.catMonthPaidStatus[sub.id]?.every(s => s.unpaid === 0)
+                                    )
+                                  )}
                                 </td>
                               </tr>
 
@@ -1846,6 +1928,11 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                 const nanoAnnual = nano.total;
                                 const nanoKey = normalizeKey(nano.name);
                                 const baseNano = compareLookup?.nanoMap[`${sub.id}_${nanoKey}`];
+                                const nanoStatusKey = matrixData.nanoMonthPaidStatus[sub.id]?.[nanoKey] ? nanoKey : '_others';
+                                const nanoPaidArr = matrixData.nanoMonthPaidStatus[sub.id]?.[nanoStatusKey];
+                                const isNanoAnnualFullyPaid = Boolean(
+                                  nanoPaidArr?.some(s => s.count > 0) && nanoPaidArr?.every(s => s.unpaid === 0)
+                                );
 
                                 return (
                                   <tr key={nano.name} className="bg-slate-950/70 hover:bg-slate-800/30 text-[11px] text-slate-500">
@@ -1854,6 +1941,8 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                     </td>
                                     {MONTH_SHORT_NAMES.map((_, m) => {
                                       const val = nano.monthlyValues[m] || 0;
+                                      const nanoMonthStatus = nanoPaidArr?.[m];
+                                      const isNanoMonthFullyPaid = Boolean(nanoMonthStatus && nanoMonthStatus.count > 0 && nanoMonthStatus.unpaid === 0);
                                       return (
                                         <td
                                           key={m}
@@ -1864,7 +1953,7 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                           )}
                                           title={val > 0 ? `Ver lançamentos de ${nano.name} em ${MONTH_SHORT_NAMES[m]}` : undefined}
                                         >
-                                          {renderCellWithDiff(val, baseNano?.monthly[m], 'expense', 'nano')}
+                                          {renderCellWithDiff(val, baseNano?.monthly[m], 'expense', 'nano', undefined, undefined, isNanoMonthFullyPaid)}
                                         </td>
                                       );
                                     })}
@@ -1875,7 +1964,7 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                       }`}
                                       title={nanoAnnual > 0 ? `Ver lançamentos anuais de ${nano.name}` : undefined}
                                     >
-                                      {renderCellWithDiff(nanoAnnual, baseNano?.total, 'expense', 'nano')}
+                                      {renderCellWithDiff(nanoAnnual, baseNano?.total, 'expense', 'nano', undefined, undefined, isNanoAnnualFullyPaid)}
                                     </td>
                                   </tr>
                                 );
@@ -1952,7 +2041,7 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                 <span className="truncate">{cat.name}</span>
                               </div>
                               {cat.targetRevenuePercentage ? (
-                                <span className="text-[10.5px] font-bold text-sky-300 bg-sky-950/60 border border-sky-500/40 px-1.5 py-0.5 rounded shrink-0 shadow-sm" title={`Meta de ${cat.targetRevenuePercentage}% da receita mensal`}>
+                                <span className="inline-flex items-center justify-center w-11 text-[10.5px] font-bold text-sky-300 bg-sky-950/60 border border-sky-500/40 py-0.5 rounded shrink-0 shadow-sm tabular-nums" title={`Meta de ${cat.targetRevenuePercentage}% da receita mensal`}>
                                   {cat.targetRevenuePercentage}%
                                 </span>
                               ) : (
@@ -2020,6 +2109,8 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                 </td>
                                 {MONTH_SHORT_NAMES.map((_, m) => {
                                   const val = sub.monthlyValues[m] || 0;
+                                  const subMonthStatus = matrixData.catMonthPaidStatus[sub.id]?.[m];
+                                  const isSubMonthFullyPaid = Boolean(subMonthStatus && subMonthStatus.count > 0 && subMonthStatus.unpaid === 0);
                                   return (
                                     <td
                                       key={m}
@@ -2030,7 +2121,7 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                       )}
                                       title={val > 0 ? `Ver lançamentos de ${sub.name} em ${MONTH_SHORT_NAMES[m]}` : undefined}
                                     >
-                                      {renderCellWithDiff(val, baseSub?.monthly[m], 'expense', 'subcategory')}
+                                      {renderCellWithDiff(val, baseSub?.monthly[m], 'investment', 'subcategory', undefined, undefined, isSubMonthFullyPaid)}
                                     </td>
                                   );
                                 })}
@@ -2041,7 +2132,18 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                   }`}
                                   title={subAnnual > 0 ? `Ver lançamentos anuais de ${sub.name}` : undefined}
                                 >
-                                  {renderCellWithDiff(subAnnual, baseSub?.total, 'expense', 'subcategory')}
+                                  {renderCellWithDiff(
+                                    subAnnual,
+                                    baseSub?.total,
+                                    'investment',
+                                    'subcategory',
+                                    undefined,
+                                    undefined,
+                                    Boolean(
+                                      matrixData.catMonthPaidStatus[sub.id]?.some(s => s.count > 0) &&
+                                      matrixData.catMonthPaidStatus[sub.id]?.every(s => s.unpaid === 0)
+                                    )
+                                  )}
                                 </td>
                               </tr>
 
@@ -2050,6 +2152,11 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                 const nanoAnnual = nano.total;
                                 const nanoKey = normalizeKey(nano.name);
                                 const baseNano = compareLookup?.nanoMap[`${sub.id}_${nanoKey}`];
+                                const nanoStatusKey = matrixData.nanoMonthPaidStatus[sub.id]?.[nanoKey] ? nanoKey : '_others';
+                                const nanoPaidArr = matrixData.nanoMonthPaidStatus[sub.id]?.[nanoStatusKey];
+                                const isNanoAnnualFullyPaid = Boolean(
+                                  nanoPaidArr?.some(s => s.count > 0) && nanoPaidArr?.every(s => s.unpaid === 0)
+                                );
 
                                 return (
                                   <tr key={nano.name} className="bg-slate-950/70 hover:bg-slate-800/30 text-[11px] text-slate-500">
@@ -2058,6 +2165,8 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                     </td>
                                     {MONTH_SHORT_NAMES.map((_, m) => {
                                       const val = nano.monthlyValues[m] || 0;
+                                      const nanoMonthStatus = nanoPaidArr?.[m];
+                                      const isNanoMonthFullyPaid = Boolean(nanoMonthStatus && nanoMonthStatus.count > 0 && nanoMonthStatus.unpaid === 0);
                                       return (
                                         <td
                                           key={m}
@@ -2068,7 +2177,7 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                           )}
                                           title={val > 0 ? `Ver lançamentos de ${nano.name} em ${MONTH_SHORT_NAMES[m]}` : undefined}
                                         >
-                                          {renderCellWithDiff(val, baseNano?.monthly[m], 'expense', 'nano')}
+                                          {renderCellWithDiff(val, baseNano?.monthly[m], 'investment', 'nano', undefined, undefined, isNanoMonthFullyPaid)}
                                         </td>
                                       );
                                     })}
@@ -2079,7 +2188,7 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                       }`}
                                       title={nanoAnnual > 0 ? `Ver lançamentos anuais de ${nano.name}` : undefined}
                                     >
-                                      {renderCellWithDiff(nanoAnnual, baseNano?.total, 'expense', 'nano')}
+                                      {renderCellWithDiff(nanoAnnual, baseNano?.total, 'investment', 'nano', undefined, undefined, isNanoAnnualFullyPaid)}
                                     </td>
                                   </tr>
                                 );
