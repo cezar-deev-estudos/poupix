@@ -338,11 +338,16 @@ export const syncAllToSupabase = async (data: {
         account_id: g.accountId && validAccountIds.has(ensureValidUUID(g.accountId)) ? ensureValidUUID(g.accountId) : null,
         color: g.color || '#06B6D4',
         icon: g.icon || 'Target',
+        contributions: Array.isArray(g.contributions) ? g.contributions : [],
         completed: g.completed ?? false,
         created_at: g.createdAt || new Date().toISOString(),
       }))
       const { error: goalErr } = await supabase.from('goals').upsert(goalsPayload as any)
-      if (goalErr) console.warn('[Supabase Sync] Erro em metas:', goalErr.message)
+      if (goalErr) {
+        const fallbackGoalsPayload = goalsPayload.map(({ contributions, ...rest }: any) => rest)
+        const { error: fbGoalErr } = await supabase.from('goals').upsert(fallbackGoalsPayload as any)
+        if (fbGoalErr) console.warn('[Supabase Sync] Erro em metas:', fbGoalErr.message)
+      }
     }
 
     // 7. Sincronizar Conexões Open Finance
@@ -491,6 +496,7 @@ export const fetchAllFromSupabase = async (userId: string) => {
       accountId: g.account_id || undefined,
       color: g.color,
       icon: g.icon,
+      contributions: Array.isArray(g.contributions) ? g.contributions : [],
       completed: g.completed ?? false,
       createdAt: g.created_at,
     }))

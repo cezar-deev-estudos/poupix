@@ -3,15 +3,20 @@
 import React, { useState } from 'react';
 import { useFinance } from '@/context/FinanceContext';
 import { Goal } from '@/types/finance';
-import { Target, Plus, TrendingUp, Calendar, CheckCircle2, Shield, Plane, Car, Home, Laptop, Heart, DollarSign } from 'lucide-react';
+import { Target, Plus, TrendingUp, Calendar, CheckCircle2, Shield, Plane, Car, Home, Laptop, Heart, DollarSign, ReceiptText } from 'lucide-react';
+import { GoalStatementModal } from './GoalStatementModal';
 
 export const GoalsView: React.FC = () => {
-  const { goals, addGoal, updateGoal, deleteGoal, contributeToGoal, accounts } = useFinance();
+  const { goals, addGoal, updateGoal, deleteGoal, contributeToGoal, deleteGoalContribution, accounts } = useFinance();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedGoal, setSelectedGoal] = useState<Goal | null>(null);
   const [contributionGoal, setContributionGoal] = useState<Goal | null>(null);
   const [contributionAmount, setContributionAmount] = useState('');
-  const [sourceAccountId, setSourceAccountId] = useState(accounts[0]?.id || '');
+  const [contributionDate, setContributionDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [contributionNote, setContributionNote] = useState('');
+  const [sourceAccountId, setSourceAccountId] = useState('');
+  const [statementGoalId, setStatementGoalId] = useState<string | null>(null);
+  const statementGoal = goals.find(g => g.id === statementGoalId) || null;
 
   // Form State para Nova/Editar Meta
   const [name, setName] = useState('');
@@ -90,9 +95,16 @@ export const GoalsView: React.FC = () => {
     const amount = parseFloat(contributionAmount.replace(',', '.'));
     if (isNaN(amount) || amount <= 0) return;
 
-    contributeToGoal(contributionGoal.id, amount, sourceAccountId || undefined);
+    contributeToGoal(
+      contributionGoal.id,
+      amount,
+      sourceAccountId || undefined,
+      contributionDate || new Date().toISOString().split('T')[0],
+      contributionNote.trim() || undefined
+    );
     setContributionGoal(null);
     setContributionAmount('');
+    setContributionNote('');
   };
 
   const renderIcon = (iconName: string) => {
@@ -190,12 +202,23 @@ export const GoalsView: React.FC = () => {
 
                 {/* Valores */}
                 <div className="mt-4 flex items-baseline justify-between">
-                  <div>
-                    <span className="text-[10px] text-slate-400 block">Guardado</span>
-                    <span className="text-lg font-black text-white">
+                  <button
+                    type="button"
+                    onClick={() => setStatementGoalId(goal.id)}
+                    className="text-left group/saved cursor-pointer rounded-xl -m-1.5 p-1.5 hover:bg-slate-800/60 transition-colors"
+                    title="Ver extrato de valores guardados"
+                  >
+                    <span className="text-[10px] text-slate-400 flex items-center gap-1.5">
+                      <span>Guardado</span>
+                      <span className="inline-flex items-center gap-0.5 text-[9.5px] text-emerald-400/90 group-hover/saved:text-emerald-300 font-medium">
+                        <ReceiptText className="w-2.5 h-2.5" />
+                        Extrato{goal.contributions && goal.contributions.length > 0 ? ` (${goal.contributions.length})` : ''}
+                      </span>
+                    </span>
+                    <span className="text-lg font-black text-white group-hover/saved:text-emerald-300 transition-colors">
                       R$ {goal.currentAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                     </span>
-                  </div>
+                  </button>
                   <div className="text-right">
                     <span className="text-[10px] text-slate-400 block">Objetivo</span>
                     <span className="text-sm font-semibold text-slate-300">
@@ -231,6 +254,8 @@ export const GoalsView: React.FC = () => {
                   onClick={() => {
                     setContributionGoal(goal);
                     setContributionAmount('');
+                    setContributionDate(new Date().toISOString().split('T')[0]);
+                    setContributionNote('');
                   }}
                   className="flex-1 py-2.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/20 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                 >
@@ -384,18 +409,30 @@ export const GoalsView: React.FC = () => {
             </p>
 
             <form onSubmit={handleMakeContribution} className="space-y-4">
-              <div>
-                <label className="text-xs text-slate-400 font-semibold block mb-1">Valor do Aporte (R$)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  required
-                  autoFocus
-                  placeholder="Ex: 500.00"
-                  value={contributionAmount}
-                  onChange={e => setContributionAmount(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-base font-bold text-white focus:border-emerald-500 focus:outline-none"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs text-slate-400 font-semibold block mb-1">Valor do Aporte (R$)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    required
+                    autoFocus
+                    placeholder="Ex: 500.00"
+                    value={contributionAmount}
+                    onChange={e => setContributionAmount(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-base font-bold text-white focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-slate-400 font-semibold block mb-1">Data</label>
+                  <input
+                    type="date"
+                    required
+                    value={contributionDate}
+                    onChange={e => setContributionDate(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
               </div>
 
               <div>
@@ -412,6 +449,17 @@ export const GoalsView: React.FC = () => {
                     </option>
                   ))}
                 </select>
+              </div>
+
+              <div>
+                <label className="text-xs text-slate-400 font-semibold block mb-1">Observação (opcional)</label>
+                <input
+                  type="text"
+                  placeholder="Ex: Aporte mensal, 13º, devolução..."
+                  value={contributionNote}
+                  onChange={e => setContributionNote(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                />
               </div>
 
               <div className="flex items-center justify-end gap-3 pt-2">
@@ -433,6 +481,12 @@ export const GoalsView: React.FC = () => {
           </div>
         </div>
       )}
+      {/* Modal de Extrato da Reserva */}
+      <GoalStatementModal
+        goal={statementGoal}
+        onClose={() => setStatementGoalId(null)}
+        onDeleteContribution={deleteGoalContribution}
+      />
     </div>
   );
 };

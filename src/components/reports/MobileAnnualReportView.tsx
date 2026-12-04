@@ -229,6 +229,9 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
     const monthlyIncomeTotals: number[] = Array(12).fill(0);
     const monthlyExpenseTotals: number[] = Array(12).fill(0);
     const monthlyInvestmentTotals: number[] = Array(12).fill(0);
+    const monthlyIncomePending: number[] = Array(12).fill(0);
+    const monthlyExpensePending: number[] = Array(12).fill(0);
+    const monthlyInvestmentPending: number[] = Array(12).fill(0);
     const catMonthTotals: Record<string, number[]> = {};
     const nanoMonthTotals: Record<string, Record<string, number[]>> = {};
     const catMonthPaidStatus: Record<string, { count: number; unpaid: number }[]> = {};
@@ -282,10 +285,13 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
 
       if (tx.type === 'income') {
         monthlyIncomeTotals[txMonth] += tx.amount;
+        if (!isEffectivelyPaid && tx.amount > 0) monthlyIncomePending[txMonth] += tx.amount;
       } else if (isInvestmentCat) {
         monthlyInvestmentTotals[txMonth] += tx.amount;
+        if (!isEffectivelyPaid && tx.amount > 0) monthlyInvestmentPending[txMonth] += tx.amount;
       } else if (tx.type === 'expense') {
         monthlyExpenseTotals[txMonth] += tx.amount;
+        if (!isEffectivelyPaid && tx.amount > 0) monthlyExpensePending[txMonth] += tx.amount;
       }
 
       const targetCatId = matchedCat?.id || tx.categoryId;
@@ -336,6 +342,9 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
       monthlyIncomeTotals,
       monthlyExpenseTotals,
       monthlyInvestmentTotals,
+      monthlyIncomePending,
+      monthlyExpensePending,
+      monthlyInvestmentPending,
       monthlyOperatingBalance,
       catMonthTotals,
       nanoMonthTotals,
@@ -1261,6 +1270,17 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
                     : displayIncomeTotals[selectedMonthFilter] || 0
                 )}
               </span>
+              {!activeBaseline && (() => {
+                const pendingVal =
+                  selectedMonthFilter === 'all'
+                    ? matrixData.monthlyIncomePending.reduce((a, b) => a + b, 0)
+                    : matrixData.monthlyIncomePending[selectedMonthFilter] || 0;
+                return pendingVal > 0.005 ? (
+                  <span className="block text-[9.5px] font-normal text-emerald-200/60 tabular-nums leading-tight">
+                    {pendingVal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                ) : null;
+              })()}
               {renderMobileDiffBadge(
                 selectedMonthFilter === 'all'
                   ? totalAnnualIncome
@@ -1461,6 +1481,17 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
                     : displayExpenseTotals[selectedMonthFilter] || 0
                 )}
               </span>
+              {!activeBaseline && (() => {
+                const pendingVal =
+                  selectedMonthFilter === 'all'
+                    ? matrixData.monthlyExpensePending.reduce((a, b) => a + b, 0)
+                    : matrixData.monthlyExpensePending[selectedMonthFilter] || 0;
+                return pendingVal > 0.005 ? (
+                  <span className="block text-[9.5px] font-normal text-rose-200/60 tabular-nums leading-tight">
+                    {pendingVal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                ) : null;
+              })()}
               {renderMobileDiffBadge(
                 selectedMonthFilter === 'all'
                   ? totalAnnualExpense
@@ -1700,6 +1731,17 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
                     : displayInvestmentTotals[selectedMonthFilter] || 0
                 )}
               </span>
+              {!activeBaseline && (() => {
+                const pendingVal =
+                  selectedMonthFilter === 'all'
+                    ? matrixData.monthlyInvestmentPending.reduce((a, b) => a + b, 0)
+                    : matrixData.monthlyInvestmentPending[selectedMonthFilter] || 0;
+                return pendingVal > 0.005 ? (
+                  <span className="block text-[9.5px] font-normal text-sky-200/60 tabular-nums leading-tight">
+                    {pendingVal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                ) : null;
+              })()}
               {renderMobileDiffBadge(
                 selectedMonthFilter === 'all'
                   ? totalAnnualInvestment

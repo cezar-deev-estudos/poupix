@@ -133,6 +133,16 @@ export interface FinancialSummary {
 
 // ---- FASE 2: TIPOS ADICIONAIS ----
 
+export interface GoalContribution {
+  id: string;
+  date: string; // YYYY-MM-DD
+  amount: number;
+  accountId?: string;
+  accountName?: string;
+  note?: string;
+  createdAt: string;
+}
+
 export interface Goal {
   id: string;
   name: string;
@@ -143,6 +153,7 @@ export interface Goal {
   icon: string;
   category?: string;
   accountId?: string; // Conta associada à reserva da meta (opcional)
+  contributions?: GoalContribution[]; // Extrato de aportes guardados
   completed: boolean;
   createdAt: string;
 }

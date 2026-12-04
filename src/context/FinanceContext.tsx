@@ -96,7 +96,8 @@ interface FinanceContextType {
   addGoal: (goal: Omit<Goal, 'id' | 'createdAt'>) => void;
   updateGoal: (id: string, goal: Partial<Goal>) => void;
   deleteGoal: (id: string) => void;
-  contributeToGoal: (goalId: string, amount: number, sourceAccountId?: string) => void;
+  contributeToGoal: (goalId: string, amount: number, sourceAccountId?: string, date?: string, note?: string) => void;
+  deleteGoalContribution: (goalId: string, contributionId: string) => void;
   connectBank: (institutionId: string, institutionName: string, itemId?: string) => void;
   syncBankConnection: (connectionId: string) => void;
   disconnectBank: (connectionId: string) => void;
@@ -1102,11 +1103,56 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         addGoal: goal => entityManager.addGoal(goal, setGoals),
         updateGoal: (id, up) => entityManager.updateGoal(id, up, setGoals),
         deleteGoal: id => entityManager.deleteGoal(id, setGoals),
-        contributeToGoal: (goalId, amount, sourceAccountId) => {
-          setGoals(prev => prev.map(g => (g.id === goalId ? { ...g, currentAmount: g.currentAmount + amount, completed: g.currentAmount + amount >= g.targetAmount } : g)));
+        contributeToGoal: (goalId, amount, sourceAccountId, date, note) => {
+          const accName = sourceAccountId
+            ? accounts.find(a => a.id === sourceAccountId)?.name
+            : undefined;
+          const contributionDate = date || new Date().toISOString().split('T')[0];
+          const newContribution = {
+            id: `gc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            date: contributionDate,
+            amount,
+            accountId: sourceAccountId || undefined,
+            accountName: accName,
+            note: note?.trim() || undefined,
+            createdAt: new Date().toISOString(),
+          };
+
+          setGoals(prev =>
+            prev.map(g => {
+              if (g.id !== goalId) return g;
+              const nextCurrent = Number((g.currentAmount + amount).toFixed(2));
+              const nextContributions = [newContribution, ...(g.contributions || [])];
+              return {
+                ...g,
+                currentAmount: nextCurrent,
+                contributions: nextContributions,
+                completed: nextCurrent >= g.targetAmount,
+              };
+            })
+          );
           if (sourceAccountId) {
             setAccounts(prev => prev.map(acc => (acc.id === sourceAccountId ? { ...acc, balance: acc.balance - amount } : acc)));
           }
+          notifyDirectMutation();
+        },
+        deleteGoalContribution: (goalId, contributionId) => {
+          setGoals(prev =>
+            prev.map(g => {
+              if (g.id !== goalId) return g;
+              const target = (g.contributions || []).find(c => c.id === contributionId);
+              if (!target) return g;
+              const nextContributions = (g.contributions || []).filter(c => c.id !== contributionId);
+              const nextCurrent = Math.max(0, Number((g.currentAmount - target.amount).toFixed(2)));
+              return {
+                ...g,
+                currentAmount: nextCurrent,
+                contributions: nextContributions,
+                completed: nextCurrent >= g.targetAmount,
+              };
+            })
+          );
+          notifyDirectMutation();
         },
         pendingBankTransactions,
         connectBank: (id, name, itemId) => {

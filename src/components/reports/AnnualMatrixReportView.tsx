@@ -244,6 +244,9 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
     const monthlyIncomeTotals: number[] = Array(12).fill(0);
     const monthlyExpenseTotals: number[] = Array(12).fill(0);
     const monthlyInvestmentTotals: number[] = Array(12).fill(0);
+    const monthlyIncomePending: number[] = Array(12).fill(0);
+    const monthlyExpensePending: number[] = Array(12).fill(0);
+    const monthlyInvestmentPending: number[] = Array(12).fill(0);
     const catMonthTotals: Record<string, number[]> = {};
     // nanoMonthTotals[subcategoryId][nanoKey] = [m0, m1, ..., m11]
     const nanoMonthTotals: Record<string, Record<string, number[]>> = {};
@@ -301,10 +304,13 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
 
       if (tx.type === 'income') {
         monthlyIncomeTotals[txMonth] += tx.amount;
+        if (!isEffectivelyPaid && tx.amount > 0) monthlyIncomePending[txMonth] += tx.amount;
       } else if (isInvestmentCat) {
         monthlyInvestmentTotals[txMonth] += tx.amount;
+        if (!isEffectivelyPaid && tx.amount > 0) monthlyInvestmentPending[txMonth] += tx.amount;
       } else if (tx.type === 'expense') {
         monthlyExpenseTotals[txMonth] += tx.amount;
+        if (!isEffectivelyPaid && tx.amount > 0) monthlyExpensePending[txMonth] += tx.amount;
       }
 
       // Mapear com segurança a categoria/subcategoria usando isSameId
@@ -358,6 +364,9 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
       monthlyIncomeTotals,
       monthlyExpenseTotals,
       monthlyInvestmentTotals,
+      monthlyIncomePending,
+      monthlyExpensePending,
+      monthlyInvestmentPending,
       monthlyOperatingBalance,
       catMonthTotals,
       nanoMonthTotals,
@@ -1568,13 +1577,26 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                         <span>RECEITAS</span>
                       </div>
                     </td>
-                    {displayIncomeTotals.map((tot, idx) => (
-                      <td key={idx} className={getCurrentMonthColClass(idx, 'p-2.5 text-right tabular-nums font-semibold')}>
-                        {renderCellWithDiff(tot, compareLookup?.incomeTotals[idx], 'income')}
-                      </td>
-                    ))}
-                    <td className="p-2.5 text-right tabular-nums font-black text-emerald-400 bg-emerald-950/60 border-l border-slate-800">
+                    {displayIncomeTotals.map((tot, idx) => {
+                      const pendingVal = !activeBaseline ? (matrixData.monthlyIncomePending[idx] || 0) : 0;
+                      return (
+                        <td key={idx} className={getCurrentMonthColClass(idx, 'p-2.5 text-right tabular-nums font-semibold align-top')}>
+                          {renderCellWithDiff(tot, compareLookup?.incomeTotals[idx], 'income')}
+                          {pendingVal > 0.005 && (
+                            <span className="block text-[9.5px] font-normal text-emerald-200/60 leading-tight mt-0.5 whitespace-nowrap" title="Falta receber neste mês">
+                              {pendingVal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
+                          )}
+                        </td>
+                      );
+                    })}
+                    <td className="p-2.5 text-right tabular-nums font-black text-emerald-400 bg-emerald-950/60 border-l border-slate-800 align-top">
                       {renderCellWithDiff(totalAnnualIncome, compareLookup?.summary.totalIncome, 'income')}
+                      {!activeBaseline && matrixData.monthlyIncomePending.reduce((a, b) => a + b, 0) > 0.005 && (
+                        <span className="block text-[9.5px] font-normal text-emerald-200/60 leading-tight mt-0.5 whitespace-nowrap" title="Total que falta receber no ano">
+                          {matrixData.monthlyIncomePending.reduce((a, b) => a + b, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      )}
                     </td>
                   </tr>
 
@@ -1778,13 +1800,26 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                         <span>DESPESAS / CONTAS</span>
                       </div>
                     </td>
-                    {displayExpenseTotals.map((tot, idx) => (
-                      <td key={idx} className={getCurrentMonthColClass(idx, 'p-2.5 text-right tabular-nums font-semibold')}>
-                        {renderCellWithDiff(tot, compareLookup?.expenseTotals[idx], 'expense')}
-                      </td>
-                    ))}
-                    <td className="p-2.5 text-right tabular-nums font-black text-rose-400 bg-rose-950/60 border-l border-slate-800">
+                    {displayExpenseTotals.map((tot, idx) => {
+                      const pendingVal = !activeBaseline ? (matrixData.monthlyExpensePending[idx] || 0) : 0;
+                      return (
+                        <td key={idx} className={getCurrentMonthColClass(idx, 'p-2.5 text-right tabular-nums font-semibold align-top')}>
+                          {renderCellWithDiff(tot, compareLookup?.expenseTotals[idx], 'expense')}
+                          {pendingVal > 0.005 && (
+                            <span className="block text-[9.5px] font-normal text-rose-200/60 leading-tight mt-0.5 whitespace-nowrap" title="Falta pagar neste mês">
+                              {pendingVal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
+                          )}
+                        </td>
+                      );
+                    })}
+                    <td className="p-2.5 text-right tabular-nums font-black text-rose-400 bg-rose-950/60 border-l border-slate-800 align-top">
                       {renderCellWithDiff(totalAnnualExpense, compareLookup?.summary.totalExpense, 'expense')}
+                      {!activeBaseline && matrixData.monthlyExpensePending.reduce((a, b) => a + b, 0) > 0.005 && (
+                        <span className="block text-[9.5px] font-normal text-rose-200/60 leading-tight mt-0.5 whitespace-nowrap" title="Total que falta pagar no ano">
+                          {matrixData.monthlyExpensePending.reduce((a, b) => a + b, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      )}
                     </td>
                   </tr>
 
@@ -1997,19 +2032,32 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                         <span>INVESTIMENTOS</span>
                       </div>
                     </td>
-                    {displayInvestmentTotals.map((tot, idx) => (
-                      <td
-                        key={idx}
-                        className={getCurrentMonthColClass(
-                          idx,
-                          'p-2.5 text-right tabular-nums text-sky-400 font-bold'
-                        )}
-                      >
-                        {renderCellWithDiff(tot, compareLookup?.investmentTotals?.[idx], 'investment')}
-                      </td>
-                    ))}
-                    <td className="p-2.5 text-right tabular-nums font-black text-sky-400 bg-sky-950/70 border-l border-sky-900/80">
+                    {displayInvestmentTotals.map((tot, idx) => {
+                      const pendingVal = !activeBaseline ? (matrixData.monthlyInvestmentPending[idx] || 0) : 0;
+                      return (
+                        <td
+                          key={idx}
+                          className={getCurrentMonthColClass(
+                            idx,
+                            'p-2.5 text-right tabular-nums text-sky-400 font-bold align-top'
+                          )}
+                        >
+                          {renderCellWithDiff(tot, compareLookup?.investmentTotals?.[idx], 'investment')}
+                          {pendingVal > 0.005 && (
+                            <span className="block text-[9.5px] font-normal text-sky-200/60 leading-tight mt-0.5 whitespace-nowrap" title="Falta aportar/pagar neste mês">
+                              {pendingVal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
+                          )}
+                        </td>
+                      );
+                    })}
+                    <td className="p-2.5 text-right tabular-nums font-black text-sky-400 bg-sky-950/70 border-l border-sky-900/80 align-top">
                       {renderCellWithDiff(totalAnnualInvestment, compareLookup?.summary.totalInvestment, 'investment')}
+                      {!activeBaseline && matrixData.monthlyInvestmentPending.reduce((a, b) => a + b, 0) > 0.005 && (
+                        <span className="block text-[9.5px] font-normal text-sky-200/60 leading-tight mt-0.5 whitespace-nowrap" title="Total que falta aportar/pagar no ano">
+                          {matrixData.monthlyInvestmentPending.reduce((a, b) => a + b, 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      )}
                     </td>
                   </tr>
 
