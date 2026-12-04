@@ -237,6 +237,15 @@ export const CreditCardExpenseForm: React.FC<CreditCardExpenseFormProps> = ({
             </button>
           </div>
 
+          {/* Categoria com Dropdown Customizado */}
+          <CategorySelectorDropdown
+            categories={expenseCategories}
+            selectedCategoryId={categoryId}
+            onSelectCategory={setCategoryId}
+            variant="cyan"
+            showError={showValidation && !categoryId}
+          />
+
           {/* Descrição com Autocomplete Inteligente (Preenche Categoria e Cartão) */}
           <DescriptionInputAutocomplete
             value={description}
@@ -250,15 +259,7 @@ export const CreditCardExpenseForm: React.FC<CreditCardExpenseFormProps> = ({
             onToggleFavorite={() => setIsFavorite(!isFavorite)}
             variant="cyan"
             nanoCategories={currentNanoCategories.length > 0 ? currentNanoCategories : undefined}
-          />
-
-          {/* Categoria com Dropdown Customizado */}
-          <CategorySelectorDropdown
-            categories={expenseCategories}
-            selectedCategoryId={categoryId}
-            onSelectCategory={setCategoryId}
-            variant="cyan"
-            showError={showValidation && !categoryId}
+            selectedCategoryId={categoryId || undefined}
           />
 
           {/* Cartão de Crédito com Dropdown Customizado */}

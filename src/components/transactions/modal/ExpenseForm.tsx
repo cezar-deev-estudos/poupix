@@ -255,6 +255,15 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
             </button>
           </div>
 
+          {/* Categoria com Dropdown Customizado */}
+          <CategorySelectorDropdown
+            categories={expenseCategories}
+            selectedCategoryId={categoryId}
+            onSelectCategory={setCategoryId}
+            variant="rose"
+            showError={showValidation && !categoryId}
+          />
+
           {/* Descrição com Autocomplete Inteligente (Preenche Categoria e Cor) */}
           <DescriptionInputAutocomplete
             value={description}
@@ -268,6 +277,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
             onToggleFavorite={() => setIsFavorite(!isFavorite)}
             variant="rose"
             nanoCategories={currentNanoCategories.length > 0 ? currentNanoCategories : undefined}
+            selectedCategoryId={categoryId || undefined}
           />
 
           {/* Opção Despesa Decrescente (Meta/Previsão do Mês para Nano Categoria) */}
@@ -331,15 +341,6 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
               )}
             </div>
           )}
-
-          {/* Categoria com Dropdown Customizado */}
-          <CategorySelectorDropdown
-            categories={expenseCategories}
-            selectedCategoryId={categoryId}
-            onSelectCategory={setCategoryId}
-            variant="rose"
-            showError={showValidation && !categoryId}
-          />
 
           {/* Conta Bancária com Dropdown Customizado */}
           <AccountSelectorDropdown

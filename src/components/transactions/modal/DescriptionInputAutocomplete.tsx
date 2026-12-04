@@ -34,6 +34,7 @@ interface DescriptionInputAutocompleteProps {
   variant?: DateVariant;
   placeholder?: string;
   nanoCategories?: NanoCategory[];
+  selectedCategoryId?: string;
 }
 
 export const DescriptionInputAutocomplete: React.FC<DescriptionInputAutocompleteProps> = ({
@@ -46,6 +47,7 @@ export const DescriptionInputAutocomplete: React.FC<DescriptionInputAutocomplete
   variant = 'rose',
   placeholder = 'Descrição',
   nanoCategories,
+  selectedCategoryId,
 }) => {
   const { transactions, categories, accounts, creditCards } = useFinance();
   const [isOpen, setIsOpen] = useState(false);
@@ -74,24 +76,35 @@ export const DescriptionInputAutocomplete: React.FC<DescriptionInputAutocomplete
     return result;
   }, [categories]);
 
+  // Nanos vinculados exclusivamente à categoria/subcategoria selecionada (quando houver seleção)
+  const scopedNanos = useMemo<NanoSuggestion[]>(() => {
+    if (selectedCategoryId) {
+      const allowedCatIds = new Set<string>([selectedCategoryId]);
+      categories.forEach(cat => {
+        if (cat.parentId === selectedCategoryId) {
+          allowedCatIds.add(cat.id);
+        }
+      });
+      return allNanos.filter(ns => allowedCatIds.has(ns.categoryId));
+    }
+    if (nanoCategories && nanoCategories.length > 0) {
+      const selectedIds = new Set(nanoCategories.map(n => n.id));
+      return allNanos.filter(ns => selectedIds.has(ns.nano.id));
+    }
+    return allNanos;
+  }, [allNanos, selectedCategoryId, categories, nanoCategories]);
+
   // Nanos filtrados pelo texto digitado
   const nanoSuggestions = useMemo<NanoSuggestion[]>(() => {
     const query = value.trim().toLowerCase();
     if (!query) return [];
-    return allNanos.filter(ns => ns.nano.name.toLowerCase().includes(query)).slice(0, 5);
-  }, [value, allNanos]);
+    return scopedNanos.filter(ns => ns.nano.name.toLowerCase().includes(query)).slice(0, 5);
+  }, [value, scopedNanos]);
 
-  // Nanos para exibição no dropdown da seta (subcategoria selecionada tem prioridade)
+  // Nanos para exibição no dropdown da seta (somente os vinculados à categoria/subcategoria selecionada)
   const nanoListForDropdown = useMemo<NanoSuggestion[]>(() => {
-    if (nanoCategories && nanoCategories.length > 0) {
-      // Prioriza nanos da subcategoria selecionada no topo
-      const selectedIds = new Set(nanoCategories.map(n => n.id));
-      const selected = allNanos.filter(ns => selectedIds.has(ns.nano.id));
-      const others = allNanos.filter(ns => !selectedIds.has(ns.nano.id));
-      return [...selected, ...others];
-    }
-    return allNanos;
-  }, [allNanos, nanoCategories]);
+    return scopedNanos;
+  }, [scopedNanos]);
 
   // Fechar ao clicar fora
   useEffect(() => {

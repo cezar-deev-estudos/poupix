@@ -224,6 +224,15 @@ export const IncomeForm: React.FC<IncomeFormProps> = ({
           {/* Seletor Rápido de Data */}
           <QuickDateSelector value={date} onChange={setDate} variant="emerald" />
 
+          {/* Categoria com Dropdown Customizado */}
+          <CategorySelectorDropdown
+            categories={incomeCategories}
+            selectedCategoryId={categoryId}
+            onSelectCategory={setCategoryId}
+            variant="emerald"
+            showError={showValidation && !categoryId}
+          />
+
           {/* Descrição com Autocomplete Inteligente (Preenche Categoria e Cor) */}
           <DescriptionInputAutocomplete
             value={description}
@@ -236,15 +245,7 @@ export const IncomeForm: React.FC<IncomeFormProps> = ({
             isFavorite={isFavorite}
             onToggleFavorite={() => setIsFavorite(!isFavorite)}
             variant="emerald"
-          />
-
-          {/* Categoria com Dropdown Customizado */}
-          <CategorySelectorDropdown
-            categories={incomeCategories}
-            selectedCategoryId={categoryId}
-            onSelectCategory={setCategoryId}
-            variant="emerald"
-            showError={showValidation && !categoryId}
+            selectedCategoryId={categoryId || undefined}
           />
 
           {/* Conta de Entrada com Dropdown Customizado */}
