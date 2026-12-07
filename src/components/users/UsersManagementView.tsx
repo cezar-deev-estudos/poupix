@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useFinance } from '@/context/FinanceContext';
 import { UserProfile } from '@/types/finance';
+import { ReadOnlyAccessCard } from '@/components/settings/ReadOnlyAccessCard';
 import {
   Users,
   UserCheck,
@@ -294,6 +295,8 @@ export const UsersManagementView: React.FC = () => {
           </div>
         </div>
       )}
+      {/* Gerenciamento de Acesso Somente Leitura (Assistente de IA / Consulta) */}
+      <ReadOnlyAccessCard />
     </div>
   );
 };

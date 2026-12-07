@@ -9,6 +9,8 @@ import { Account, CreditCard, Category, Transaction, Goal, OpenFinanceConnection
 
 interface UseFinanceCloudSyncProps {
   user: User | null;
+  effectiveUserId?: string;
+  isReadOnly?: boolean;
   currentUser: UserProfile;
   accounts: Account[];
   creditCards: CreditCard[];
@@ -31,6 +33,8 @@ interface UseFinanceCloudSyncProps {
 
 export function useFinanceCloudSync({
   user,
+  effectiveUserId,
+  isReadOnly = false,
   currentUser,
   accounts,
   creditCards,
@@ -82,7 +86,8 @@ export function useFinanceCloudSync({
 
   // Função centralizada para carregar os dados mais recentes do Supabase
   const loadCloudData = useCallback(async (force: boolean = false) => {
-    if (!user) return;
+    const targetUserId = effectiveUserId || user?.id;
+    if (!targetUserId) return;
     if (!canFetchFromCloud(force)) return;
 
     if (force) {
@@ -96,7 +101,7 @@ export function useFinanceCloudSync({
     }
 
     try {
-      const cloudData = await fetchAllFromSupabase(user.id);
+      const cloudData = await fetchAllFromSupabase(targetUserId);
       if (!cloudData) return;
 
       // Verifica novamente após o await
@@ -118,7 +123,7 @@ export function useFinanceCloudSync({
       console.error('[CloudSync] Erro ao buscar dados da nuvem:', err);
       isApplyingRemoteData.current = false;
     }
-  }, [user, canFetchFromCloud]);
+  }, [user, effectiveUserId, canFetchFromCloud]);
 
   // Mantém loadCloudData e canFetchFromCloud em ref para o listener e timers
   const loadCloudDataRef = useRef(loadCloudData);
@@ -146,12 +151,13 @@ export function useFinanceCloudSync({
     let channel: any = null;
 
     if (supabase) {
+      const realtimeUserId = effectiveUserId || user.id;
       // Inscrição no Realtime por tabela de transações com debounce de 4s e proteção anti-eco
       channel = supabase
-        .channel(`finance-sync-${user.id}`)
+        .channel(`finance-sync-${realtimeUserId}`)
         .on(
           'postgres_changes',
-          { event: '*', schema: 'public', table: 'transactions', filter: `user_id=eq.${user.id}` },
+          { event: '*', schema: 'public', table: 'transactions', filter: `user_id=eq.${realtimeUserId}` },
           () => {
             // Anti-eco: ignora eventos de Realtime se o próprio cliente realizou mutações nos últimos 15s
             if (Date.now() < blockRemoteFetchUntilRef.current) {
@@ -195,11 +201,11 @@ export function useFinanceCloudSync({
         supabase.removeChannel(channel);
       }
     };
-  }, [user?.id]);
+  }, [user?.id, effectiveUserId]);
 
   // 2. Debounced Auto-Sync ao alterar dados locais com verificação de fingerprint (1500ms)
   useEffect(() => {
-    if (!user || !isInitialized || !isFirstSyncDone.current) return;
+    if (!user || isReadOnly || !isInitialized || !isFirstSyncDone.current) return;
     // Não dispara sync se estamos aplicando dados vindos da nuvem
     if (isApplyingRemoteData.current) return;
 

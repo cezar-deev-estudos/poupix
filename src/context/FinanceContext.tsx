@@ -39,7 +39,7 @@ import { normalizeTransactionsInvoiceDates, getTransactionInvoicePeriod, isSameI
 import { reconcileAllDecreasingExpenses } from '@/lib/decreasingExpenses';
 import { calculateAccountMonthlyBalance } from '@/lib/accountBalance';
 import { getSupabaseClient } from '@/lib/supabase/client';
-import { ensureValidUUID, upsertTransactionsDirectlyToSupabase, upsertCreditCardDirectlyToSupabase, upsertAccountDirectlyToSupabase, upsertCategoriesResilient, loadUserPreferencesFromSupabase, upsertUserPreferencesToSupabase } from '@/lib/supabase/syncService';
+import { ensureValidUUID, upsertTransactionsDirectlyToSupabase, upsertCreditCardDirectlyToSupabase, upsertAccountDirectlyToSupabase, upsertCategoriesResilient, loadUserPreferencesFromSupabase, upsertUserPreferencesToSupabase, fetchReadOnlyOwnerId } from '@/lib/supabase/syncService';
 
 interface FinanceContextType {
   users: UserProfile[];
@@ -115,6 +115,7 @@ interface FinanceContextType {
   resetToDefaults: () => void;
   refreshFromCloud: () => Promise<void>;
   userId?: string;
+  isReadOnly: boolean;
 }
 
 const FinanceContext = createContext<FinanceContextType | undefined>(undefined);
@@ -141,6 +142,24 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [readAlertIds, setReadAlertIds] = useState<string[]>([]);
   const [collapsedCategories, setCollapsedCategories] = useState<string[]>([]);
   const [isInitialized, setIsInitialized] = useState(false);
+  const [readOnlyOwnerId, setReadOnlyOwnerId] = useState<string | null>(null);
+
+  const isReadOnly = Boolean(readOnlyOwnerId);
+  const effectiveUserId = readOnlyOwnerId || user?.id;
+
+  useEffect(() => {
+    let active = true;
+    if (!user?.id) {
+      setReadOnlyOwnerId(null);
+      return;
+    }
+    fetchReadOnlyOwnerId(user.id).then(ownerId => {
+      if (active) setReadOnlyOwnerId(ownerId);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
 
   const userStoragePrefix = user ? `mobills_user_${user.id}_` : isDemoMode ? 'mobills_demo_' : 'mobills_';
 
@@ -642,6 +661,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
   // 4. Hook de Sincronização em Nuvem (Debounced & Auto-Fetch)
   const { refreshFromCloud, notifyDirectMutation } = useFinanceCloudSync({
     user,
+    effectiveUserId,
+    isReadOnly,
     currentUser,
     accounts,
     creditCards,
@@ -1421,7 +1442,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         summary,
         filteredTransactions,
         refreshFromCloud,
-        userId: user?.id,
+        userId: effectiveUserId,
+        isReadOnly,
         resetToDefaults: () => {
           setAccounts(INITIAL_ACCOUNTS);
           setCreditCards(INITIAL_CREDIT_CARDS);

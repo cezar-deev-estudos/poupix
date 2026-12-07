@@ -384,6 +384,24 @@ export const syncAllToSupabase = async (data: {
 }
 
 // 2. Busca Todos os Dados da Nuvem e Converte para Tipos do App
+export async function fetchReadOnlyOwnerId(viewerUserId: string): Promise<string | null> {
+  const supabase = getSupabaseClient()
+  if (!supabase || !viewerUserId) return null
+  try {
+    const { data, error } = await (supabase as any)
+      .from('account_viewers')
+      .select('owner_id, is_active')
+      .eq('viewer_id', ensureValidUUID(viewerUserId))
+      .eq('is_active', true)
+      .limit(1)
+      .maybeSingle()
+    if (error || !data?.owner_id) return null
+    return String(data.owner_id)
+  } catch {
+    return null
+  }
+}
+
 export const fetchAllFromSupabase = async (userId: string) => {
   const supabase = getSupabaseClient()
   if (!supabase) return null

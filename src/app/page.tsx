@@ -47,7 +47,7 @@ import { loadUserPreferencesFromSupabase, upsertUserPreferencesToSupabase } from
 import { Plus, ArrowRight, CloudDownload, Bell, Check, Loader2, Eye, EyeOff } from 'lucide-react';
 
 function DashboardContent() {
-  const { unreadAlertsCount, refreshFromCloud, isPrivacyMode, togglePrivacyMode, userId } = useFinance();
+  const { unreadAlertsCount, refreshFromCloud, isPrivacyMode, togglePrivacyMode, userId, isReadOnly } = useFinance();
 
   // Inicialização inteligente da aba ativa com cache local para abertura instantânea sem recarregar no dashboard
   const [activeTab, setActiveTabState] = useState<ActiveTab>(() => {
@@ -71,7 +71,7 @@ function DashboardContent() {
       sessionStorage.setItem('poupix_last_active_tab', tab);
       localStorage.setItem('poupix_last_active_tab', tab);
     }
-    if (userId) {
+    if (userId && !isReadOnly) {
       upsertUserPreferencesToSupabase(userId, {
         last_active_tab: tab,
       }).catch(err => console.error('Erro ao sincronizar aba ativa no Supabase:', err));
@@ -262,8 +262,8 @@ function DashboardContent() {
       <Sidebar
         activeTab={activeTab}
         setActiveTab={handleNavigateTab}
-        onOpenNewTransaction={handleOpenNewTransaction}
-        onOpenImporter={() => setIsImporterOpen(true)}
+        onOpenNewTransaction={isReadOnly ? () => {} : handleOpenNewTransaction}
+        onOpenImporter={isReadOnly ? () => {} : () => setIsImporterOpen(true)}
         isCollapsed={isSidebarCollapsed}
         onToggleCollapse={() => setIsSidebarCollapsed(prev => !prev)}
       />
@@ -274,6 +274,16 @@ function DashboardContent() {
           activeTab === 'reports' || isSidebarCollapsed ? 'max-w-none' : 'max-w-7xl mx-auto'
         }`}
       >
+        {isReadOnly && (
+          <div className="flex items-center justify-between gap-2 px-4 py-2 rounded-2xl bg-sky-950/60 border border-sky-500/40 text-sky-200 text-xs">
+            <div className="flex items-center gap-2">
+              <Eye className="w-4 h-4 text-sky-400 shrink-0" />
+              <span>
+                <strong>Modo Somente Leitura</strong> — Acesso autorizado apenas para consulta. Edições e exclusões estão bloqueadas.
+              </span>
+            </div>
+          </div>
+        )}
         {/* Top Header com Seletor de Período & Ações Globais (Apenas no Desktop) */}
         <header className="hidden md:flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-900">
           <div>
