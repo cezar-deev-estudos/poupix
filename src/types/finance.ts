@@ -1,6 +1,6 @@
 export type TransactionType = 'expense' | 'income' | 'transfer';
 
-export type AccountType = 'checking' | 'savings' | 'wallet' | 'investment' | 'other';
+export type AccountType = 'checking' | 'savings' | 'wallet' | 'investment' | 'meal_voucher' | 'other';
 
 export interface Account {
   id: string;

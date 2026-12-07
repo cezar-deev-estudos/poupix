@@ -32,7 +32,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
 }) => {
   const { categories, accounts, transactions, creditCards } = useFinance();
 
-  const expenseCategories = categories.filter(c => c.type === 'expense');
+  const expenseCategories = categories.filter(c => c.type === 'expense' || c.type === 'investment');
   const defaultCatId = expenseCategories[0]?.id || '';
   
   // Encontra prioritariamente a conta Itaú ou a primeira conta bancária válida

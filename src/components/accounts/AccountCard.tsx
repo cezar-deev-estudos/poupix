@@ -53,9 +53,32 @@ export const AccountCard: React.FC<AccountCardProps> = ({
       <div className="flex items-center justify-between gap-3 mb-4">
         <div className="flex items-center gap-3 min-w-0">
           <BankBadge institution={account.institution} name={account.name} color={account.color} size="md" />
-          <h3 className="font-bold text-white text-sm truncate tracking-tight" title={account.name}>
-            {account.name}
-          </h3>
+          <div className="min-w-0">
+            <h3 className="font-bold text-white text-sm truncate tracking-tight" title={account.name}>
+              {account.name}
+            </h3>
+            <span
+              className={`inline-block text-[10px] font-medium px-1.5 py-0.5 rounded-md mt-0.5 ${
+                account.type === 'investment'
+                  ? 'bg-sky-500/15 text-sky-400 border border-sky-500/30'
+                  : account.type === 'meal_voucher'
+                    ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                    : 'bg-slate-800/80 text-slate-400 border border-slate-700/60'
+              }`}
+            >
+              {account.type === 'checking'
+                ? 'Conta Corrente'
+                : account.type === 'investment'
+                  ? 'Investimento'
+                  : account.type === 'savings'
+                    ? 'Poupança'
+                    : account.type === 'wallet'
+                      ? 'Dinheiro'
+                      : account.type === 'meal_voucher'
+                        ? 'Vale Alimentação'
+                        : 'Outros'}
+            </span>
+          </div>
         </div>
 
         {/* Dropdown Menu ⋮ */}

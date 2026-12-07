@@ -49,11 +49,13 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
     expense: boolean;
     investment: boolean;
     accounts: boolean;
+    investmentAccounts: boolean;
   }>({
     income: false,
     expense: false,
     investment: false,
     accounts: true,
+    investmentAccounts: true,
   });
   const [activeTab, setActiveTab] = useState<'all' | 'expense' | 'income' | 'investment' | 'compare'>('all');
   const [drilldownTarget, setDrilldownTarget] = useState<DrilldownPopoverTarget | null>(null);
@@ -170,7 +172,7 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
   };
 
   const expandAll = () => {
-    setCollapsedSections({ income: false, expense: false, investment: false, accounts: false });
+    setCollapsedSections({ income: false, expense: false, investment: false, accounts: false, investmentAccounts: false });
     const nextCats: Record<string, boolean> = {};
     const nextSubs: Record<string, boolean> = {};
     activeCategories.forEach(c => {
@@ -194,33 +196,46 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
       setExpandedSubcategories({});
       setExpandedMonthDetails({});
     } else {
-      setCollapsedSections({ income: true, expense: true, investment: true, accounts: true });
+      setCollapsedSections({ income: true, expense: true, investment: true, accounts: true, investmentAccounts: true });
     }
   };
 
-  // Cálculo em tempo real do Saldo Geral das Contas mês a mês e por conta individual
+  // Cálculo em tempo real do Saldo Geral das Contas mês a mês separado em Corrente e Investimento
   const accountsMonthlySummary = useMemo(() => {
     const activeAccs = accounts.filter(a => !a.isArchived);
     const totalByMonth: number[] = Array(12).fill(0);
-    const rows = activeAccs.map(acc => {
+    const investmentTotalByMonth: number[] = Array(12).fill(0);
+    const checkingRows: { account: typeof activeAccs[number]; monthlyBalances: number[] }[] = [];
+    const investmentRows: { account: typeof activeAccs[number]; monthlyBalances: number[] }[] = [];
+
+    activeAccs.forEach(acc => {
       const monthlyBalances: number[] = [];
       for (let m = 0; m < 12; m++) {
         const { currentBalance } = calculateAccountMonthlyBalance(acc, transactions, reportYear, m);
         monthlyBalances.push(currentBalance);
-        if (acc.includeInTotal) {
+        if (acc.type === 'investment') {
+          investmentTotalByMonth[m] = Number((investmentTotalByMonth[m] + currentBalance).toFixed(2));
+        } else if (acc.includeInTotal) {
           totalByMonth[m] = Number((totalByMonth[m] + currentBalance).toFixed(2));
         }
       }
-      return { account: acc, monthlyBalances };
+      if (acc.type === 'investment') {
+        investmentRows.push({ account: acc, monthlyBalances });
+      } else {
+        checkingRows.push({ account: acc, monthlyBalances });
+      }
     });
     const now = new Date();
     const defaultRefIdx = reportYear === now.getFullYear() ? now.getMonth() : 11;
     const activeIdx = selectedMonthFilter === 'all' ? defaultRefIdx : selectedMonthFilter;
     return {
-      rows,
+      rows: checkingRows,
+      investmentRows,
       totalByMonth,
+      investmentTotalByMonth,
       activeIdx,
       activeTotal: totalByMonth[activeIdx] || 0,
+      investmentActiveTotal: investmentTotalByMonth[activeIdx] || 0,
     };
   }, [accounts, transactions, reportYear, selectedMonthFilter]);
 
@@ -2020,7 +2035,7 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
                 )}
                 <Wallet className="w-4 h-4 text-emerald-400 shrink-0" />
                 <div>
-                  <span className="font-bold text-emerald-300 text-xs block">SALDO GERAL DAS CONTAS</span>
+                  <span className="font-bold text-emerald-300 text-xs block">SALDO GERAL CONTAS CORRENTE</span>
                   <span className="text-[10px] text-emerald-400/80">
                     {MONTH_SHORT_NAMES[accountsMonthlySummary.activeIdx]}/{reportYear} · {accountsMonthlySummary.rows.length}{' '}
                     {accountsMonthlySummary.rows.length === 1 ? 'conta' : 'contas'}
@@ -2070,6 +2085,69 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
               </div>
             )}
           </div>
+
+          {/* Saldo Geral Contas Investimento (Expansível com Sub-Contas) */}
+          {accountsMonthlySummary.investmentRows.length > 0 && (
+            <div className="space-y-1.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setCollapsedSections(prev => ({ ...prev, investmentAccounts: !prev.investmentAccounts }))}
+                className="w-full bg-sky-950/35 hover:bg-sky-950/55 border border-sky-500/35 rounded-xl p-3 flex items-center justify-between transition-colors cursor-pointer text-left"
+              >
+                <div className="flex items-center gap-2">
+                  {collapsedSections.investmentAccounts ? (
+                    <ChevronRight className="w-4 h-4 text-sky-400 shrink-0" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-sky-400 shrink-0" />
+                  )}
+                  <PiggyBank className="w-4 h-4 text-sky-400 shrink-0" />
+                  <div>
+                    <span className="font-bold text-sky-300 text-xs block">SALDO GERAL CONTAS INVESTIMENTO</span>
+                    <span className="text-[10px] text-sky-400/80">
+                      {MONTH_SHORT_NAMES[accountsMonthlySummary.activeIdx]}/{reportYear} · {accountsMonthlySummary.investmentRows.length}{' '}
+                      {accountsMonthlySummary.investmentRows.length === 1 ? 'conta' : 'contas'}
+                    </span>
+                  </div>
+                </div>
+                <span
+                  className={`text-xs font-black tabular-nums ${
+                    accountsMonthlySummary.investmentActiveTotal >= 0 ? 'text-sky-400' : 'text-rose-400'
+                  }`}
+                >
+                  {formatCurrency(accountsMonthlySummary.investmentActiveTotal)}
+                </span>
+              </button>
+
+              {!collapsedSections.investmentAccounts && (
+                <div className="space-y-1 pl-2">
+                  {accountsMonthlySummary.investmentRows.map(({ account: acc, monthlyBalances }) => {
+                    const accBal = monthlyBalances[accountsMonthlySummary.activeIdx] || 0;
+                    return (
+                      <div
+                        key={acc.id}
+                        className="bg-slate-900/75 border border-slate-800/80 rounded-xl px-3 py-2.5 flex items-center justify-between text-xs"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: acc.color || '#0ea5e9' }}
+                          />
+                          <span className="font-medium text-slate-200 truncate">{acc.name}</span>
+                        </div>
+                        <span
+                          className={`font-bold tabular-nums shrink-0 ${
+                            accBal > 0 ? 'text-sky-400' : accBal < 0 ? 'text-rose-400' : 'text-slate-400'
+                          }`}
+                        >
+                          {formatCurrency(accBal)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 

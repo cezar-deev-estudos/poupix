@@ -120,6 +120,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 <option value="savings">Poupança / Reserva</option>
                 <option value="wallet">Carteira Física</option>
                 <option value="investment">Investimentos</option>
+                <option value="meal_voucher">Vale Alimentação</option>
                 <option value="other">Outros</option>
               </select>
             </div>

@@ -32,7 +32,7 @@ export const CreditCardExpenseForm: React.FC<CreditCardExpenseFormProps> = ({
 }) => {
   const { categories, creditCards } = useFinance();
 
-  const expenseCategories = categories.filter(c => c.type === 'expense');
+  const expenseCategories = categories.filter(c => c.type === 'expense' || c.type === 'investment');
   const defaultCatId = expenseCategories[0]?.id || '';
   const initialSelectedCardId = initialData?.creditCardId || defaultCreditCardId || '';
 

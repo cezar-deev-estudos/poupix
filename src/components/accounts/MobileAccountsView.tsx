@@ -160,10 +160,24 @@ export const MobileAccountsView: React.FC<MobileAccountsViewProps> = ({
     data: Omit<Account, 'id' | 'createdAt'>,
     editId?: string
   ) => {
+    const monthKey = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}`;
     if (editId) {
-      updateAccount(editId, data);
+      const existing = accounts.find(a => a.id === editId);
+      const nextData: Partial<Account> = { ...data };
+      if (existing && Math.abs(data.balance - existing.balance) > 0.005) {
+        const currentStarting = existing.monthlyStartingBalances?.[monthKey] ?? 0;
+        const delta = Number((data.balance - existing.balance).toFixed(2));
+        nextData.monthlyStartingBalances = {
+          ...(existing.monthlyStartingBalances || {}),
+          [monthKey]: Number((currentStarting + delta).toFixed(2)),
+        };
+      }
+      updateAccount(editId, nextData);
     } else {
-      addAccount(data);
+      addAccount({
+        ...data,
+        monthlyStartingBalances: data.balance !== 0 ? { [monthKey]: data.balance } : {},
+      });
     }
   };
 
@@ -457,7 +471,30 @@ export const MobileAccountsView: React.FC<MobileAccountsViewProps> = ({
                       color={acc.color}
                       size="md"
                     />
-                    <h3 className="font-semibold text-white text-sm truncate">{acc.name}</h3>
+                    <div className="min-w-0">
+                      <h3 className="font-semibold text-white text-sm truncate">{acc.name}</h3>
+                      <span
+                        className={`inline-block text-[10px] font-medium px-1.5 py-0.5 rounded-md mt-0.5 ${
+                          acc.type === 'investment'
+                            ? 'bg-sky-500/15 text-sky-400 border border-sky-500/30'
+                            : acc.type === 'meal_voucher'
+                              ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                              : 'bg-slate-800/80 text-slate-400 border border-slate-700/60'
+                        }`}
+                      >
+                        {acc.type === 'checking'
+                          ? 'Conta Corrente'
+                          : acc.type === 'investment'
+                            ? 'Investimento'
+                            : acc.type === 'savings'
+                              ? 'Poupança'
+                              : acc.type === 'wallet'
+                                ? 'Dinheiro'
+                                : acc.type === 'meal_voucher'
+                                  ? 'Vale Alimentação'
+                                  : 'Outros'}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="relative" onClick={e => e.stopPropagation()}>

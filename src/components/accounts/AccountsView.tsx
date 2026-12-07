@@ -131,10 +131,24 @@ export const AccountsView: React.FC<AccountsViewProps> = ({ onNavigateToTransact
     data: Omit<Account, 'id' | 'createdAt'>,
     editId?: string
   ) => {
+    const monthKey = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}`;
     if (editId) {
-      updateAccount(editId, data);
+      const existing = accounts.find(a => a.id === editId);
+      const nextData: Partial<Account> = { ...data };
+      if (existing && Math.abs(data.balance - existing.balance) > 0.005) {
+        const currentStarting = existing.monthlyStartingBalances?.[monthKey] ?? 0;
+        const delta = Number((data.balance - existing.balance).toFixed(2));
+        nextData.monthlyStartingBalances = {
+          ...(existing.monthlyStartingBalances || {}),
+          [monthKey]: Number((currentStarting + delta).toFixed(2)),
+        };
+      }
+      updateAccount(editId, nextData);
     } else {
-      addAccount(data);
+      addAccount({
+        ...data,
+        monthlyStartingBalances: data.balance !== 0 ? { [monthKey]: data.balance } : {},
+      });
     }
   };
 
