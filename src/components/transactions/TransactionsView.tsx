@@ -1079,6 +1079,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
         <TransactionsTable
           transactions={displayedTransactions}
           showTypeColumn={activeTypeFilter === 'all'}
+          statusFilter={advancedFilter.status}
           onEdit={(tx) => setEditingTransaction(tx)}
           onAttach={(tx) => setEditingTransaction(tx)}
           onDelete={(tx) => setDeletingTransaction(tx)}

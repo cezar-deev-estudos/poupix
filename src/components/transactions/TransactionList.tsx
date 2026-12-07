@@ -36,7 +36,7 @@ export const TransactionList: React.FC<TransactionListProps> = ({ limit, showAll
     const nextPaid = !confirmingTx.paid;
     updateTransaction(confirmingTx.id, {
       paid: nextPaid,
-      ...(paymentDate && nextPaid ? { paymentDate } : {}),
+      ...(paymentDate && nextPaid ? { date: paymentDate, paymentDate } : {}),
     });
     setConfirmingTx(null);
   };

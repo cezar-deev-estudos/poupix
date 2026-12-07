@@ -694,7 +694,7 @@ export const MobileTransactionsView: React.FC<MobileTransactionsViewProps> = ({
       const nextPaid = !currentPaid;
       updateTransaction(tx.id, {
         paid: nextPaid,
-        ...(paymentDate && nextPaid ? { paymentDate } : {}),
+        ...(paymentDate && nextPaid ? { date: paymentDate, paymentDate } : {}),
       });
     }
 

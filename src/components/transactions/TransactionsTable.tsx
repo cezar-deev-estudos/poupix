@@ -14,6 +14,7 @@ import { Check, Clock, CreditCard, MoreVertical, ChevronLeft, ChevronRight, Chev
 interface TransactionsTableProps {
   transactions: Transaction[];
   showTypeColumn?: boolean;
+  statusFilter?: 'all' | 'pending' | 'paid';
   onEdit: (tx: Transaction) => void;
   onDelete: (tx: Transaction) => void;
   onAttach?: (tx: Transaction) => void;
@@ -25,6 +26,7 @@ interface TransactionsTableProps {
 export const TransactionsTable: React.FC<TransactionsTableProps> = ({
   transactions,
   showTypeColumn = true,
+  statusFilter = 'all',
   onEdit,
   onDelete,
   onAttach,
@@ -56,7 +58,17 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
   // Estados de Ordenação por Coluna (Padrão: data crescente, menor data do mês primeiro)
   type SortField = 'date' | 'status' | 'type' | 'description' | 'category' | 'subcategory' | 'account' | 'cf' | 'amount';
   const [sortField, setSortField] = useState<SortField>('date');
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>(() => (statusFilter === 'paid' ? 'desc' : 'asc'));
+
+  useEffect(() => {
+    if (statusFilter === 'paid') {
+      setSortField('date');
+      setSortDirection('desc');
+    } else if (statusFilter === 'pending') {
+      setSortField('date');
+      setSortDirection('asc');
+    }
+  }, [statusFilter]);
 
   // Estados de Filtro por Coluna
   const [filterStatus, setFilterStatus] = useState<'all' | 'paid' | 'pending'>('all');
@@ -484,7 +496,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
       const nextPaid = !currentPaid;
       updateTransaction(tx.id, {
         paid: nextPaid,
-        ...(paymentDate && nextPaid ? { paymentDate } : {}),
+        ...(paymentDate && nextPaid ? { date: paymentDate, paymentDate } : {}),
       });
     }
 
@@ -542,7 +554,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
         }`}
       >
         {/* Checkbox */}
-        <td className="py-3 px-4">
+        <td className="py-3 px-2.5">
           <input
             type="checkbox"
             checked={isSelected}
@@ -627,7 +639,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
         </td>
 
         {/* Descrição */}
-        <td className="py-3 px-4 min-w-[180px] max-w-[280px]">
+        <td className="py-3 px-2 min-w-[120px] max-w-[190px]">
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="font-medium text-white truncate" title={tx.description}>
               {tx.description}
@@ -722,16 +734,18 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
         </td>
 
         {/* Conta / Cartão */}
-        <td className="py-3 px-4 text-slate-300 whitespace-nowrap">
+        <td className="py-3 px-2 text-slate-300 max-w-[130px]">
           {isTransfer ? (
-            <span>{acc?.name || 'Conta'} ➔ {destAcc?.name || 'Conta'}</span>
+            <span className="block truncate" title={`${acc?.name || 'Conta'} ➔ ${destAcc?.name || 'Conta'}`}>
+              {acc?.name || 'Conta'} ➔ {destAcc?.name || 'Conta'}
+            </span>
           ) : card ? (
-            <div className="inline-flex items-center gap-1.5 text-cyan-300 font-medium">
+            <div className="inline-flex items-center gap-1.5 text-cyan-300 font-medium max-w-full" title={card.name}>
               <CreditCard className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-              <span>{card.name}</span>
+              <span className="truncate">{card.name}</span>
             </div>
           ) : (
-            <span>{acc?.name || 'Conta'}</span>
+            <span className="block truncate" title={acc?.name || 'Conta'}>{acc?.name || 'Conta'}</span>
           )}
         </td>
 
@@ -751,7 +765,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
 
         {/* Valor */}
         <td
-          className={`py-3 px-4 text-right font-bold whitespace-nowrap ${isIncome
+          className={`py-3 px-2.5 text-right font-bold whitespace-nowrap ${isIncome
               ? 'text-emerald-400'
               : isExpense
                 ? 'text-rose-400'
@@ -762,7 +776,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
         </td>
 
         {/* Ações */}
-        <td className="py-3 px-4 text-center relative">
+        <td className="py-3 px-2 text-center relative">
           {isGroupedCard ? (
             <button
               type="button"
@@ -982,8 +996,8 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="border-b border-slate-800 text-[11px] font-semibold text-slate-400 uppercase tracking-wider bg-[#14171f]">
-              <th className="py-3 px-4 w-10">
+            <tr className="border-b border-slate-800 text-[10.5px] font-semibold text-slate-400 uppercase tracking-wide bg-[#14171f]">
+              <th className="py-3 px-2.5 w-8">
                 <input
                   type="checkbox"
                   checked={selectedIds.length === paginatedTransactions.length && paginatedTransactions.length > 0}
@@ -993,7 +1007,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
               </th>
 
               {/* Coluna: Situação */}
-              <th className="py-3 px-3 relative">
+              <th className="py-3 px-2 relative">
                 <div className="inline-flex items-center gap-1.5">
                   <button
                     type="button"
@@ -1052,7 +1066,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
 
               {/* Coluna: Tipo */}
               {showTypeColumn && (
-                <th className="py-3 px-3 relative">
+                <th className="py-3 px-2 relative">
                   <div className="inline-flex items-center gap-1.5">
                     <button
                       type="button"
@@ -1125,7 +1139,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
               )}
 
               {/* Coluna: Data */}
-              <th className="py-3 px-3">
+              <th className="py-3 px-2">
                 <button
                   type="button"
                   onClick={() => handleSort('date')}
@@ -1142,7 +1156,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
               </th>
 
               {/* Coluna: Descrição */}
-              <th className="py-3 px-4 relative">
+              <th className="py-3 px-2 relative">
                 <div className="inline-flex items-center gap-1.5">
                   <button
                     type="button"
@@ -1201,7 +1215,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
               </th>
 
               {/* Coluna: Categoria */}
-              <th className="py-3 px-4 relative">
+              <th className="py-3 px-2 relative">
                 <div className="inline-flex items-center gap-1.5">
                   <button
                     type="button"
@@ -1271,7 +1285,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
               </th>
 
               {/* Coluna: Subcategoria */}
-              <th className="py-3 px-4 relative">
+              <th className="py-3 px-2 relative">
                 <div className="inline-flex items-center gap-1.5">
                   <button
                     type="button"
@@ -1345,7 +1359,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
               </th>
 
               {/* Coluna: Conta / Cartão */}
-              <th className="py-3 px-4 relative">
+              <th className="py-3 px-2 relative">
                 <div className="inline-flex items-center gap-1.5">
                   <button
                     type="button"
@@ -1423,7 +1437,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
               </th>
 
               {/* Coluna: DF (Despesa Fixa) */}
-              <th className="py-3 px-2 text-center w-20 relative">
+              <th className="py-3 px-1.5 text-center w-14 relative">
                 <div className="flex items-center justify-center gap-1">
                   <button
                     type="button"
@@ -1484,7 +1498,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
               </th>
 
               {/* Coluna: Valor */}
-              <th className="py-3 px-4 text-right">
+              <th className="py-3 px-2 text-right">
                 <button
                   type="button"
                   onClick={() => handleSort('amount')}
@@ -1500,7 +1514,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                 </button>
               </th>
 
-              <th className="py-3 px-4 text-center w-16">Ações</th>
+              <th className="py-3 px-2 text-center w-12">Ações</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800/60 text-xs">

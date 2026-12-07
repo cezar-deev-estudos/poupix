@@ -175,7 +175,7 @@ export const PendingAlertsView: React.FC<PendingAlertsViewProps> = ({
     } else if (confirmingPayment.type === 'transaction' && confirmingPayment.txId) {
       updateTransaction(confirmingPayment.txId, {
         paid: true,
-        ...(paymentDate ? { paymentDate } : {}),
+        ...(paymentDate ? { date: paymentDate, paymentDate } : {}),
       });
     }
 
