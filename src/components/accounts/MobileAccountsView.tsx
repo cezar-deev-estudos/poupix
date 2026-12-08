@@ -98,10 +98,16 @@ export const MobileAccountsView: React.FC<MobileAccountsViewProps> = ({
 
   // Cálculo de Saldos
   const totalCurrentBalance = useMemo(() => {
+    return activeAccounts.reduce((sum, a) => sum + (a.balance || 0), 0);
+  }, [activeAccounts]);
+
+  const totalInvestmentBalance = useMemo(() => {
     return activeAccounts
-      .filter(a => a.includeInTotal)
+      .filter(a => a.type === 'investment')
       .reduce((sum, a) => sum + (a.balance || 0), 0);
   }, [activeAccounts]);
+
+  const totalCheckingBalance = totalCurrentBalance - totalInvestmentBalance;
 
   const totalProjectedBalance = useMemo(() => {
     let balance = totalCurrentBalance;
@@ -428,12 +434,18 @@ export const MobileAccountsView: React.FC<MobileAccountsViewProps> = ({
           <div>
             <span className="text-xs text-slate-400 block mb-1">Saldo atual</span>
             <span
-              className={`text-base font-bold tracking-tight ${
+              className={`text-base font-bold tracking-tight block ${
                 totalCurrentBalance >= 0 ? 'text-emerald-400' : 'text-rose-400'
               }`}
             >
               {formatCurrency(totalCurrentBalance)}
             </span>
+            {totalInvestmentBalance !== 0 && (
+              <div className="mt-1 space-y-0.5 text-[10px] text-slate-400 tabular-nums">
+                <span className="block">Corrente: {formatCurrency(totalCheckingBalance)}</span>
+                <span className="block text-sky-400/90">Invest.: {formatCurrency(totalInvestmentBalance)}</span>
+              </div>
+            )}
           </div>
 
           <div>

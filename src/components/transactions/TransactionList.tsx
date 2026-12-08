@@ -15,17 +15,26 @@ import { TransactionScopeModal } from './TransactionScopeModal';
 interface TransactionListProps {
   limit?: number;
   showAll?: boolean;
+  showAllRecent?: boolean;
 }
 
-export const TransactionList: React.FC<TransactionListProps> = ({ limit, showAll = false }) => {
-  const { filteredTransactions, categories, accounts, creditCards, updateTransaction, deleteTransaction } = useFinance();
+export const TransactionList: React.FC<TransactionListProps> = ({ limit, showAll = false, showAllRecent = false }) => {
+  const { transactions, filteredTransactions, categories, accounts, creditCards, updateTransaction, deleteTransaction } = useFinance();
 
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
   const [deleteMode, setDeleteMode] = useState<'single' | 'following' | 'all'>('single');
   const [confirmingTx, setConfirmingTx] = useState<Transaction | null>(null);
 
-  const transactionsToDisplay = limit ? filteredTransactions.slice(0, limit) : filteredTransactions;
+  const sourceList = showAllRecent
+    ? [...transactions].sort((a, b) => {
+        const createdDiff = (b.createdAt || '').localeCompare(a.createdAt || '');
+        if (createdDiff !== 0) return createdDiff;
+        return (b.date || '').localeCompare(a.date || '');
+      })
+    : filteredTransactions;
+
+  const transactionsToDisplay = limit ? sourceList.slice(0, limit) : sourceList;
 
   const handleRequestTogglePaid = (tx: Transaction) => {
     setConfirmingTx(tx);

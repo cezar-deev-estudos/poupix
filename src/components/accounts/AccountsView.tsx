@@ -78,12 +78,18 @@ export const AccountsView: React.FC<AccountsViewProps> = ({ onNavigateToTransact
     return accounts.filter(a => !!a.isArchived);
   }, [accounts]);
 
-  // Cálculo de Saldos Gerais
+  // Cálculo de Saldos Gerais (todas as contas ativas + breakdown Corrente e Investimentos)
   const totalCurrentBalance = useMemo(() => {
+    return activeAccounts.reduce((sum, a) => sum + (a.balance || 0), 0);
+  }, [activeAccounts]);
+
+  const totalInvestmentBalance = useMemo(() => {
     return activeAccounts
-      .filter(a => a.includeInTotal)
+      .filter(a => a.type === 'investment')
       .reduce((sum, a) => sum + (a.balance || 0), 0);
   }, [activeAccounts]);
+
+  const totalCheckingBalance = totalCurrentBalance - totalInvestmentBalance;
 
   // Cálculo de Saldo Previsto Geral (Saldo atual + Receitas pendentes do mês - Despesas pendentes do mês)
   const totalProjectedBalance = useMemo(() => {
@@ -423,6 +429,12 @@ export const AccountsView: React.FC<AccountsViewProps> = ({ onNavigateToTransact
               >
                 {formatCurrency(totalCurrentBalance)}
               </div>
+              {totalInvestmentBalance !== 0 && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-400 tabular-nums">
+                  <span>Corrente: {formatCurrency(totalCheckingBalance)}</span>
+                  <span className="text-sky-400/90">Invest.: {formatCurrency(totalInvestmentBalance)}</span>
+                </div>
+              )}
             </div>
 
             <div className="w-11 h-11 rounded-full bg-violet-600 flex items-center justify-center text-white shadow-lg shadow-violet-600/30">

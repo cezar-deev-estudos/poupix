@@ -12,6 +12,7 @@ export interface Account {
   color: string;
   institution?: string;
   includeInTotal: boolean;
+  showInDashboardCard?: boolean; // Controla se a conta aparece no card Contas do Dashboard (padrão: true)
   isArchived?: boolean;
   createdAt: string;
 }

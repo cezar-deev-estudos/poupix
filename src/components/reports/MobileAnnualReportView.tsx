@@ -228,14 +228,25 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
     const now = new Date();
     const defaultRefIdx = reportYear === now.getFullYear() ? now.getMonth() : 11;
     const activeIdx = selectedMonthFilter === 'all' ? defaultRefIdx : selectedMonthFilter;
+    const investmentAccumulatedByMonth: number[] = [];
+    let runningInvAcc = 0;
+    for (let m = 0; m < 12; m++) {
+      runningInvAcc = Number((runningInvAcc + (investmentTotalByMonth[m] || 0)).toFixed(2));
+      investmentAccumulatedByMonth.push(runningInvAcc);
+    }
     return {
       rows: checkingRows,
       investmentRows,
       totalByMonth,
       investmentTotalByMonth,
+      investmentAccumulatedByMonth,
       activeIdx,
       activeTotal: totalByMonth[activeIdx] || 0,
       investmentActiveTotal: investmentTotalByMonth[activeIdx] || 0,
+      investmentAccumulatedActiveTotal:
+        selectedMonthFilter === 'all'
+          ? investmentAccumulatedByMonth[11] || 0
+          : investmentAccumulatedByMonth[activeIdx] || 0,
     };
   }, [accounts, transactions, reportYear, selectedMonthFilter]);
 
@@ -2035,7 +2046,7 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
                 )}
                 <Wallet className="w-4 h-4 text-emerald-400 shrink-0" />
                 <div>
-                  <span className="font-bold text-emerald-300 text-xs block">SALDO GERAL CONTAS CORRENTE</span>
+                  <span className="font-bold text-emerald-300 text-xs block">SALDO CONTA CORRENTE</span>
                   <span className="text-[10px] text-emerald-400/80">
                     {MONTH_SHORT_NAMES[accountsMonthlySummary.activeIdx]}/{reportYear} · {accountsMonthlySummary.rows.length}{' '}
                     {accountsMonthlySummary.rows.length === 1 ? 'conta' : 'contas'}
@@ -2102,7 +2113,7 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
                   )}
                   <PiggyBank className="w-4 h-4 text-sky-400 shrink-0" />
                   <div>
-                    <span className="font-bold text-sky-300 text-xs block">SALDO GERAL CONTAS INVESTIMENTO</span>
+                    <span className="font-bold text-sky-300 text-xs block">SALDO CONTA INVESTIMENTO</span>
                     <span className="text-[10px] text-sky-400/80">
                       {MONTH_SHORT_NAMES[accountsMonthlySummary.activeIdx]}/{reportYear} · {accountsMonthlySummary.investmentRows.length}{' '}
                       {accountsMonthlySummary.investmentRows.length === 1 ? 'conta' : 'contas'}
@@ -2146,6 +2157,26 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
                   })}
                 </div>
               )}
+
+              {/* Card Final Mobile: INVESTIMENTO ACUMULADO */}
+              <div className="bg-sky-950/25 border border-sky-500/30 rounded-xl p-3 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-sky-400 shrink-0" />
+                  <div>
+                    <span className="font-bold text-sky-300 text-xs block">INVESTIMENTO ACUMULADO</span>
+                    <span className="text-[10px] text-sky-400/80">
+                      Acumulado até {selectedMonthFilter === 'all' ? `DEZ/${reportYear}` : `${MONTH_SHORT_NAMES[accountsMonthlySummary.activeIdx]}/${reportYear}`}
+                    </span>
+                  </div>
+                </div>
+                <span
+                  className={`text-xs font-black tabular-nums ${
+                    accountsMonthlySummary.investmentAccumulatedActiveTotal >= 0 ? 'text-sky-300' : 'text-rose-400'
+                  }`}
+                >
+                  {formatCurrency(accountsMonthlySummary.investmentAccumulatedActiveTotal)}
+                </span>
+              </div>
             </div>
           )}
         </div>

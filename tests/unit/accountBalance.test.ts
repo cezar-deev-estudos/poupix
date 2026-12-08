@@ -121,4 +121,24 @@ describe('accountBalance - Monthly Balance & Iniciando o Mês', () => {
     expect(resDec.totalExpenseMonth).toBe(120);
     expect(resDec.currentBalance).toBe(130); // -50 + 300 - 120
   });
+
+  it('carries over closing balance automatically from Dec/2026 into Jan/2027 and Feb/2027', () => {
+    const acc = makeAccount({
+      monthlyStartingBalances: {
+        '2026-12': 1000,
+      },
+    });
+    const txs: Transaction[] = [
+      makeTx({ id: 'd1', type: 'income', amount: 500, date: '2026-12-10', paid: true }),
+      makeTx({ id: 'j1', type: 'expense', amount: 200, date: '2027-01-15', paid: true }),
+    ];
+
+    const resJan = calculateAccountMonthlyBalance(acc, txs, 2027, 0); // Jan/2027
+    expect(resJan.startingBalance).toBe(1500);
+    expect(resJan.currentBalance).toBe(1300);
+
+    const resFeb = calculateAccountMonthlyBalance(acc, txs, 2027, 1); // Feb/2027
+    expect(resFeb.startingBalance).toBe(1300);
+    expect(resFeb.currentBalance).toBe(1300);
+  });
 });

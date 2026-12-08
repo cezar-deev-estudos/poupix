@@ -722,40 +722,63 @@ export const MobillsMobileHome: React.FC<MobillsMobileHomeProps> = ({
                 </div>
 
                 <div className="bg-[#1c202a] border border-slate-800/90 rounded-3xl p-5 shadow-xl space-y-3">
-                  {accounts.map(acc => (
-                    <div key={acc.id} className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        {renderBankBadge(acc.name, acc.color)}
-                        <div className="min-w-0">
-                          <span className="text-xs font-semibold text-white block truncate">
-                            {acc.name}
-                          </span>
-                          <span
-                            className={`text-xs font-bold block ${
-                              acc.balance >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                            }`}
-                          >
-                            {displayVal(acc.balance)}
-                          </span>
+                  {(() => {
+                    const visibleAccounts = accounts
+                      .filter(a => !a.isArchived && a.showInDashboardCard !== false)
+                      .sort((a, b) => (b.balance || 0) - (a.balance || 0));
+                    const totalAllAccounts = visibleAccounts.reduce((sum, a) => sum + (a.balance || 0), 0);
+                    const totalInvestment = visibleAccounts
+                      .filter(a => a.type === 'investment')
+                      .reduce((sum, a) => sum + (a.balance || 0), 0);
+                    const totalChecking = totalAllAccounts - totalInvestment;
+
+                    return (
+                      <>
+                        {visibleAccounts.map(acc => (
+                          <div key={acc.id} className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                              {renderBankBadge(acc.name, acc.color)}
+                              <div className="min-w-0">
+                                <span className="text-xs font-semibold text-white block truncate">
+                                  {acc.name}
+                                </span>
+                                <span
+                                  className={`text-xs font-bold block ${
+                                    acc.balance >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                                  }`}
+                                >
+                                  {displayVal(acc.balance)}
+                                </span>
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => onOpenNewTransaction('expense')}
+                              className="w-7 h-7 rounded-full bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-400 hover:bg-purple-500/30 transition-colors cursor-pointer shrink-0"
+                              title="Novo lançamento nesta conta"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+
+                        {/* Rodapé Total de Contas (soma todas as contas visíveis no card) */}
+                        <div className="pt-3 border-t border-slate-800 space-y-1.5">
+                          {totalInvestment !== 0 && (
+                            <div className="flex items-center justify-between text-[11px] text-slate-400">
+                              <span>Corrente: {displayVal(totalChecking)}</span>
+                              <span className="text-sky-400/90">Invest.: {displayVal(totalInvestment)}</span>
+                            </div>
+                          )}
+                          <div className="flex items-center justify-between text-xs font-bold">
+                            <span className="text-slate-400">Total</span>
+                            <span className="text-white tabular-nums">{displayVal(totalAllAccounts)}</span>
+                          </div>
                         </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => onOpenNewTransaction('expense')}
-                        className="w-7 h-7 rounded-full bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-400 hover:bg-purple-500/30 transition-colors cursor-pointer shrink-0"
-                        title="Novo lançamento nesta conta"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ))}
-
-                  {/* Rodapé Total de Contas */}
-                  <div className="pt-3 border-t border-slate-800 flex items-center justify-between text-xs font-bold">
-                    <span className="text-slate-400">Total</span>
-                    <span className="text-white">{displayVal(summary.totalBalance)}</span>
-                  </div>
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
             );
@@ -764,7 +787,7 @@ export const MobillsMobileHome: React.FC<MobillsMobileHomeProps> = ({
             return (
               <div key="recentTransactions" className="space-y-2">
                 <div className="flex items-center justify-between px-1">
-                  <h4 className="text-sm font-bold text-slate-300">Últimas Transações do Mês</h4>
+                  <h4 className="text-sm font-bold text-slate-300">Últimos Lançamentos</h4>
                   <button
                     type="button"
                     onClick={() => onNavigateTab('transactions', 'all')}
@@ -776,7 +799,7 @@ export const MobillsMobileHome: React.FC<MobillsMobileHomeProps> = ({
                 </div>
 
                 <div className="bg-[#1c202a] border border-slate-800/90 rounded-3xl p-4 shadow-xl">
-                  <TransactionList limit={5} />
+                  <TransactionList limit={5} showAllRecent />
                 </div>
               </div>
             );

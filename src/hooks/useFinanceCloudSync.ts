@@ -211,7 +211,7 @@ export function useFinanceCloudSync({
 
     // Gera um resumo completo e leve (fingerprint) dos dados locais para saber se realmente mudou algo
     const accountsSummary = accounts
-      .map(a => `${a.id}:${a.name}:${a.balance}:${a.initialBalance}:${JSON.stringify(a.monthlyStartingBalances || {})}:${a.includeInTotal ? '1' : '0'}:${a.isArchived ? '1' : '0'}`)
+      .map(a => `${a.id}:${a.name}:${a.balance}:${a.initialBalance}:${JSON.stringify(a.monthlyStartingBalances || {})}:${a.includeInTotal ? '1' : '0'}:${a.showInDashboardCard === false ? '0' : '1'}:${a.isArchived ? '1' : '0'}`)
       .join(';');
     const cardsSummary = creditCards
       .map(c => `${c.id}:${c.name}:${c.limit}:${c.closingDay}:${c.dueDay}:${JSON.stringify(c.manualInvoiceStatus || {})}:${c.isArchived ? '1' : '0'}`)

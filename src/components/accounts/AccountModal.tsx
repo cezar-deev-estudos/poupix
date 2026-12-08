@@ -38,6 +38,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const [institution, setInstitution] = useState('');
   const [color, setColor] = useState('#EC7000');
   const [includeInTotal, setIncludeInTotal] = useState(true);
+  const [showInDashboardCard, setShowInDashboardCard] = useState(true);
 
   useEffect(() => {
     if (accountToEdit) {
@@ -47,6 +48,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       setInstitution(accountToEdit.institution || '');
       setColor(accountToEdit.color || '#EC7000');
       setIncludeInTotal(accountToEdit.includeInTotal ?? true);
+      setShowInDashboardCard(accountToEdit.showInDashboardCard ?? true);
     } else {
       setName('');
       setType('checking');
@@ -54,6 +56,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       setInstitution('');
       setColor('#EC7000');
       setIncludeInTotal(true);
+      setShowInDashboardCard(true);
     }
   }, [accountToEdit, isOpen]);
 
@@ -73,6 +76,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
         color,
         institution: institution.trim() || undefined,
         includeInTotal,
+        showInDashboardCard,
       },
       accountToEdit?.id
     );
@@ -170,7 +174,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             </div>
           </div>
 
-          <div className="pt-2">
+          <div className="pt-2 space-y-2.5">
             <label className="flex items-center gap-2.5 cursor-pointer select-none">
               <input
                 type="checkbox"
@@ -179,6 +183,15 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-violet-600 focus:ring-0"
               />
               <span className="text-xs text-slate-300">Incluir esta conta na soma dos saldos gerais</span>
+            </label>
+            <label className="flex items-center gap-2.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={showInDashboardCard}
+                onChange={e => setShowInDashboardCard(e.target.checked)}
+                className="w-4 h-4 rounded border-slate-700 bg-slate-950 text-violet-600 focus:ring-0"
+              />
+              <span className="text-xs text-slate-300">Mostrar no Card</span>
             </label>
           </div>
 

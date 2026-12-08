@@ -202,12 +202,13 @@ export const syncAllToSupabase = async (data: {
           color: acc.color || '#10B981',
           institution: acc.institution || null,
           include_in_total: acc.includeInTotal ?? true,
+          show_in_dashboard_card: acc.showInDashboardCard ?? true,
           created_at: acc.createdAt || new Date().toISOString(),
         }
       })
       const { error: accErr } = await supabase.from('accounts').upsert(accountsPayload as any)
       if (accErr) {
-        const fallbackAccPayload = accountsPayload.map(({ monthly_starting_balances, ...rest }: any) => rest)
+        const fallbackAccPayload = accountsPayload.map(({ monthly_starting_balances, show_in_dashboard_card, ...rest }: any) => rest)
         const { error: fbAccErr } = await supabase.from('accounts').upsert(fallbackAccPayload as any)
         if (fbAccErr) console.warn('[Supabase Sync] Erro em contas:', fbAccErr.message)
       }
@@ -437,6 +438,7 @@ export const fetchAllFromSupabase = async (userId: string) => {
       color: a.color,
       institution: a.institution || undefined,
       includeInTotal: a.include_in_total ?? true,
+      showInDashboardCard: a.show_in_dashboard_card ?? true,
       createdAt: a.created_at,
     }))
 

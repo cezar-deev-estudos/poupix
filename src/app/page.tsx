@@ -34,6 +34,7 @@ import { MobillsMobileHome } from '@/components/dashboard/MobillsMobileHome';
 import { MobileMonthlyBalanceView } from '@/components/dashboard/MobileMonthlyBalanceView';
 import { DesktopMonthlyBalanceView } from '@/components/dashboard/DesktopMonthlyBalanceView';
 import { CreditCardsDashboardCard } from '@/components/dashboard/CreditCardsDashboardCard';
+import { AccountsDashboardCard } from '@/components/dashboard/AccountsDashboardCard';
 import { CategoryIncomeChart } from '@/components/dashboard/CategoryIncomeChart';
 import { MonthlyBalanceCard } from '@/components/dashboard/MonthlyBalanceCard';
 import { PendingAlertsCards } from '@/components/dashboard/PendingAlertsCards';
@@ -414,13 +415,22 @@ function DashboardContent() {
                           />
                         );
                       }
+                      if (id === 'accountsList') {
+                        return (
+                          <AccountsDashboardCard
+                            key={id}
+                            onNavigateTab={handleNavigateTab}
+                            onOpenNewTransaction={handleOpenNewTransaction}
+                          />
+                        );
+                      }
                       if (id === 'monthlyBalanceChart') return <CashflowHistoryChart key={id} />;
                       if (id === 'recentTransactions') {
                         return (
                           <div key={id} className="bg-slate-900/40 border border-slate-800/80 rounded-3xl p-6 shadow-xl space-y-4">
                             <div className="flex items-center justify-between">
                               <div>
-                                <h3 className="font-bold text-white text-base">Últimas Transações do Mês</h3>
+                                <h3 className="font-bold text-white text-base">Últimos Lançamentos</h3>
                                 <p className="text-xs text-slate-400">Atividades recentes registradas</p>
                               </div>
                               <button
@@ -431,7 +441,7 @@ function DashboardContent() {
                                 <ArrowRight className="w-3.5 h-3.5" />
                               </button>
                             </div>
-                            <TransactionList limit={5} />
+                            <TransactionList limit={5} showAllRecent />
                           </div>
                         );
                       }
@@ -456,13 +466,22 @@ function DashboardContent() {
                           />
                         );
                       }
+                      if (id === 'accountsList') {
+                        return (
+                          <AccountsDashboardCard
+                            key={id}
+                            onNavigateTab={handleNavigateTab}
+                            onOpenNewTransaction={handleOpenNewTransaction}
+                          />
+                        );
+                      }
                       if (id === 'monthlyBalanceChart') return <CashflowHistoryChart key={id} />;
                       if (id === 'recentTransactions') {
                         return (
                           <div key={id} className="bg-slate-900/40 border border-slate-800/80 rounded-3xl p-6 shadow-xl space-y-4">
                             <div className="flex items-center justify-between">
                               <div>
-                                <h3 className="font-bold text-white text-base">Últimas Transações do Mês</h3>
+                                <h3 className="font-bold text-white text-base">Últimos Lançamentos</h3>
                                 <p className="text-xs text-slate-400">Atividades recentes registradas</p>
                               </div>
                               <button
@@ -473,7 +492,7 @@ function DashboardContent() {
                                 <ArrowRight className="w-3.5 h-3.5" />
                               </button>
                             </div>
-                            <TransactionList limit={5} />
+                            <TransactionList limit={5} showAllRecent />
                           </div>
                         );
                       }

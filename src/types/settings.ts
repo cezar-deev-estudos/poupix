@@ -4,6 +4,7 @@ export type DashboardCardId =
   | 'monthlyBalanceCard'
   | 'categoryIncomeChart'
   | 'monthlyBalanceChart'
+  | 'accountsList'
   | 'recentTransactions';
 
 export interface DashboardCardDefinition {
@@ -17,7 +18,8 @@ export const ALL_DASHBOARD_CARDS: Record<DashboardCardId, DashboardCardDefinitio
   monthlyBalanceCard: { id: 'monthlyBalanceCard', label: 'Card do balanço mensal' },
   categoryIncomeChart: { id: 'categoryIncomeChart', label: 'Gráfico de receitas por categoria' },
   monthlyBalanceChart: { id: 'monthlyBalanceChart', label: 'Gráfico de evolução mensal' },
-  recentTransactions: { id: 'recentTransactions', label: 'Últimas transações do mês' },
+  accountsList: { id: 'accountsList', label: 'Contas' },
+  recentTransactions: { id: 'recentTransactions', label: 'Últimos lançamentos' },
 };
 
 export type MobileDashboardCardId =
@@ -116,12 +118,14 @@ export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayoutPreferences = {
   ],
   rightColumn: [
     'creditCardInfo',
+    'accountsList',
     'categoryIncomeChart',
     'monthlyBalanceChart',
   ],
   enabled: {
     categoryExpenseChart: true,
     creditCardInfo: true,
+    accountsList: true,
     monthlyBalanceCard: true,
     categoryIncomeChart: true,
     monthlyBalanceChart: true,

@@ -241,13 +241,21 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
       }
     });
     const refMonthIdx = isCurrentYear ? currentMonthIndex : 11;
+    const investmentAccumulatedByMonth: number[] = [];
+    let runningInvAcc = 0;
+    for (let m = 0; m < 12; m++) {
+      runningInvAcc = Number((runningInvAcc + (investmentTotalByMonth[m] || 0)).toFixed(2));
+      investmentAccumulatedByMonth.push(runningInvAcc);
+    }
     return {
       rows: checkingRows,
       investmentRows,
       totalByMonth,
       investmentTotalByMonth,
+      investmentAccumulatedByMonth,
       closingTotal: totalByMonth[refMonthIdx] || 0,
       investmentClosingTotal: investmentTotalByMonth[refMonthIdx] || 0,
+      investmentAccumulatedTotal: investmentAccumulatedByMonth[11] || 0,
       refMonthIdx,
     };
   }, [accounts, transactions, reportYear, isCurrentYear, currentMonthIndex]);
@@ -513,7 +521,7 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
 
     // Fluxo de Caixa
     rows.push([
-      '"SALDO TOTAL (LÍQUIDO FINAL)"',
+      '"BALANÇO DO MÊS (SALDO)"',
       ...matrixData.monthlyCashFlow.map(v => v.toFixed(2).replace('.', ',')),
       matrixData.monthlyCashFlow.reduce((a, b) => a + b, 0).toFixed(2).replace('.', ',')
     ]);
@@ -2272,8 +2280,9 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                   <tr className="bg-slate-950/90 font-bold border-t-2 border-slate-700">
                     <td className="p-3 pl-3 sticky left-0 z-10 bg-slate-950 border-r border-slate-800 text-white shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">
                       <div className="flex items-center gap-2">
+                        <span className="w-3.5 shrink-0" />
                         <MinusCircle className="w-3.5 h-3.5 text-teal-400 shrink-0" />
-                        <span className="whitespace-nowrap">SALDO TOTAL (LÍQUIDO FINAL)</span>
+                        <span className="whitespace-nowrap">BALANÇO DO MÊS (SALDO)</span>
                       </div>
                     </td>
                     {displayNetTotals.map((cf, idx) => (
@@ -2300,8 +2309,9 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                   <tr className="bg-teal-950/30 font-bold border-t border-slate-800">
                     <td className="p-3 pl-3 sticky left-0 z-10 bg-teal-950/90 border-r border-slate-800 text-teal-300 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">
                       <div className="flex items-center gap-2">
+                        <span className="w-3.5 shrink-0" />
                         <Layers className="w-3.5 h-3.5 text-teal-400 shrink-0" />
-                        <span className="whitespace-nowrap">FLUXO ACUMULADO</span>
+                        <span className="whitespace-nowrap">BALANÇO ACUMULADO</span>
                       </div>
                     </td>
                     {displayAccumulatedTotals.map((acc, idx) => {
@@ -2349,7 +2359,7 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                           <ChevronDown className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                         )}
                         <Wallet className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                        <span className="whitespace-nowrap">SALDO GERAL CONTAS CORRENTE</span>
+                        <span className="whitespace-nowrap">SALDO CONTA CORRENTE</span>
                       </div>
                     </td>
                     {accountsMonthlySummary.totalByMonth.map((bal, idx) => (
@@ -2432,7 +2442,7 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                       );
                     })}
 
-                  {/* ================= SEÇÃO: SALDO GERAL CONTAS INVESTIMENTO ================= */}
+                  {/* ================= SEÇÃO: SALDO CONTA INVESTIMENTO ================= */}
                   {accountsMonthlySummary.investmentRows.length > 0 && (
                     <>
                       <tr
@@ -2448,7 +2458,7 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                               <ChevronDown className="w-3.5 h-3.5 text-sky-400 shrink-0" />
                             )}
                             <PiggyBank className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                            <span className="whitespace-nowrap">SALDO GERAL CONTAS INVESTIMENTO</span>
+                            <span className="whitespace-nowrap">SALDO CONTA INVESTIMENTO</span>
                           </div>
                         </td>
                         {accountsMonthlySummary.investmentTotalByMonth.map((bal, idx) => (
@@ -2524,6 +2534,40 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                             </tr>
                           );
                         })}
+
+                      {/* Linha Final: INVESTIMENTO ACUMULADO */}
+                      <tr className="bg-sky-950/25 font-bold border-t border-slate-800">
+                        <td className="p-3 pl-3 sticky left-0 z-10 bg-sky-950/90 border-r border-slate-800 text-sky-300 shadow-[2px_0_5px_rgba(0,0,0,0.5)] whitespace-nowrap">
+                          <div className="flex items-center gap-2">
+                            <span className="w-3.5 shrink-0" />
+                            <Layers className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                            <span className="whitespace-nowrap">INVESTIMENTO ACUMULADO</span>
+                          </div>
+                        </td>
+                        {accountsMonthlySummary.investmentAccumulatedByMonth.map((accVal, idx) => (
+                          <td
+                            key={idx}
+                            className={getCurrentMonthColClass(
+                              idx,
+                              `p-2.5 text-right tabular-nums font-bold ${
+                                accVal > 0 ? 'text-sky-300' : accVal < 0 ? 'text-rose-400' : 'text-slate-400'
+                              }`
+                            )}
+                          >
+                            {formatCurrency(accVal)}
+                          </td>
+                        ))}
+                        <td
+                          className={`p-2.5 text-right tabular-nums font-black border-l border-slate-800 ${
+                            accountsMonthlySummary.investmentAccumulatedTotal >= 0
+                              ? 'text-sky-300 bg-sky-950/60'
+                              : 'text-rose-400 bg-rose-950/50'
+                          }`}
+                          title="Soma acumulada das contas de investimento no ano"
+                        >
+                          {formatCurrency(accountsMonthlySummary.investmentAccumulatedTotal)}
+                        </td>
+                      </tr>
                     </>
                   )}
                 </>
