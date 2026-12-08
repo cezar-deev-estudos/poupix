@@ -228,25 +228,34 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
     const now = new Date();
     const defaultRefIdx = reportYear === now.getFullYear() ? now.getMonth() : 11;
     const activeIdx = selectedMonthFilter === 'all' ? defaultRefIdx : selectedMonthFilter;
-    const investmentAccumulatedByMonth: number[] = [];
+    const maxVisibleAbsoluteMonth = now.getFullYear() * 12 + now.getMonth() + 1;
+    const investmentVisibleByMonth: boolean[] = Array.from({ length: 12 }, (_, m) => (
+      reportYear * 12 + m <= maxVisibleAbsoluteMonth
+    ));
+    const investmentAccumulatedByMonth: (number | null)[] = [];
     let runningInvAcc = 0;
     for (let m = 0; m < 12; m++) {
-      runningInvAcc = Number((runningInvAcc + (investmentTotalByMonth[m] || 0)).toFixed(2));
-      investmentAccumulatedByMonth.push(runningInvAcc);
+      if (investmentVisibleByMonth[m]) {
+        runningInvAcc = Number((runningInvAcc + (investmentTotalByMonth[m] || 0)).toFixed(2));
+        investmentAccumulatedByMonth.push(runningInvAcc);
+      } else {
+        investmentAccumulatedByMonth.push(null);
+      }
     }
     return {
       rows: checkingRows,
       investmentRows,
       totalByMonth,
       investmentTotalByMonth,
+      investmentVisibleByMonth,
       investmentAccumulatedByMonth,
       activeIdx,
       activeTotal: totalByMonth[activeIdx] || 0,
-      investmentActiveTotal: investmentTotalByMonth[activeIdx] || 0,
+      investmentActiveTotal: investmentVisibleByMonth[activeIdx] ? (investmentTotalByMonth[activeIdx] || 0) : 0,
       investmentAccumulatedActiveTotal:
         selectedMonthFilter === 'all'
-          ? investmentAccumulatedByMonth[11] || 0
-          : investmentAccumulatedByMonth[activeIdx] || 0,
+          ? runningInvAcc
+          : (investmentAccumulatedByMonth[activeIdx] ?? runningInvAcc),
     };
   }, [accounts, transactions, reportYear, selectedMonthFilter]);
 

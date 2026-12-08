@@ -241,21 +241,36 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
       }
     });
     const refMonthIdx = isCurrentYear ? currentMonthIndex : 11;
-    const investmentAccumulatedByMonth: number[] = [];
+    const nowDate = new Date();
+    const maxVisibleAbsoluteMonth = nowDate.getFullYear() * 12 + nowDate.getMonth() + 1;
+    const investmentVisibleByMonth: boolean[] = Array.from({ length: 12 }, (_, m) => (
+      reportYear * 12 + m <= maxVisibleAbsoluteMonth
+    ));
+    const investmentAccumulatedByMonth: (number | null)[] = [];
     let runningInvAcc = 0;
+    let lastVisibleInvBal = 0;
     for (let m = 0; m < 12; m++) {
-      runningInvAcc = Number((runningInvAcc + (investmentTotalByMonth[m] || 0)).toFixed(2));
-      investmentAccumulatedByMonth.push(runningInvAcc);
+      if (investmentVisibleByMonth[m]) {
+        const val = investmentTotalByMonth[m] || 0;
+        lastVisibleInvBal = val;
+        runningInvAcc = Number((runningInvAcc + val).toFixed(2));
+        investmentAccumulatedByMonth.push(runningInvAcc);
+      } else {
+        investmentAccumulatedByMonth.push(null);
+      }
     }
     return {
       rows: checkingRows,
       investmentRows,
       totalByMonth,
       investmentTotalByMonth,
+      investmentVisibleByMonth,
       investmentAccumulatedByMonth,
       closingTotal: totalByMonth[refMonthIdx] || 0,
-      investmentClosingTotal: investmentTotalByMonth[refMonthIdx] || 0,
-      investmentAccumulatedTotal: investmentAccumulatedByMonth[11] || 0,
+      investmentClosingTotal: investmentVisibleByMonth[refMonthIdx]
+        ? (investmentTotalByMonth[refMonthIdx] || 0)
+        : lastVisibleInvBal,
+      investmentAccumulatedTotal: runningInvAcc,
       refMonthIdx,
     };
   }, [accounts, transactions, reportYear, isCurrentYear, currentMonthIndex]);
@@ -2461,19 +2476,28 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                             <span className="whitespace-nowrap">SALDO CONTA INVESTIMENTO</span>
                           </div>
                         </td>
-                        {accountsMonthlySummary.investmentTotalByMonth.map((bal, idx) => (
-                          <td
-                            key={idx}
-                            className={getCurrentMonthColClass(
-                              idx,
-                              `p-2.5 text-right tabular-nums font-bold ${
-                                bal > 0 ? 'text-sky-400' : bal < 0 ? 'text-rose-400' : 'text-slate-400'
-                              }`
-                            )}
-                          >
-                            {formatCurrency(bal)}
-                          </td>
-                        ))}
+                        {accountsMonthlySummary.investmentTotalByMonth.map((bal, idx) => {
+                          const isVisible = accountsMonthlySummary.investmentVisibleByMonth[idx];
+                          return (
+                            <td
+                              key={idx}
+                              className={getCurrentMonthColClass(
+                                idx,
+                                `p-2.5 text-right tabular-nums font-bold ${
+                                  !isVisible
+                                    ? 'text-slate-600'
+                                    : bal > 0
+                                      ? 'text-sky-400'
+                                      : bal < 0
+                                        ? 'text-rose-400'
+                                        : 'text-slate-400'
+                                }`
+                              )}
+                            >
+                              {isVisible ? formatCurrency(bal) : '-'}
+                            </td>
+                          );
+                        })}
                         <td
                           className={`p-2.5 text-right tabular-nums font-black border-l border-slate-800 ${
                             accountsMonthlySummary.investmentClosingTotal >= 0
@@ -2503,23 +2527,28 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                   <span className="truncate">{acc.name}</span>
                                 </div>
                               </td>
-                              {monthlyBalances.map((val, mIdx) => (
-                                <td
-                                  key={mIdx}
-                                  className={getCurrentMonthColClass(
-                                    mIdx,
-                                    `p-2 text-right tabular-nums font-medium ${
-                                      val > 0
-                                        ? 'text-sky-400/90'
-                                        : val < 0
-                                          ? 'text-rose-400/90'
-                                          : 'text-slate-500'
-                                    }`
-                                  )}
-                                >
-                                  {val === 0 ? '-' : formatCurrency(val)}
-                                </td>
-                              ))}
+                              {monthlyBalances.map((val, mIdx) => {
+                                const isVisible = accountsMonthlySummary.investmentVisibleByMonth[mIdx];
+                                return (
+                                  <td
+                                    key={mIdx}
+                                    className={getCurrentMonthColClass(
+                                      mIdx,
+                                      `p-2 text-right tabular-nums font-medium ${
+                                        !isVisible
+                                          ? 'text-slate-600'
+                                          : val > 0
+                                            ? 'text-sky-400/90'
+                                            : val < 0
+                                              ? 'text-rose-400/90'
+                                              : 'text-slate-500'
+                                      }`
+                                    )}
+                                  >
+                                    {!isVisible || val === 0 ? '-' : formatCurrency(val)}
+                                  </td>
+                                );
+                              })}
                               <td
                                 className={`p-2 text-right tabular-nums font-bold border-l border-slate-800 bg-slate-900/60 ${
                                   closingAccBal > 0
@@ -2550,11 +2579,17 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                             className={getCurrentMonthColClass(
                               idx,
                               `p-2.5 text-right tabular-nums font-bold ${
-                                accVal > 0 ? 'text-sky-300' : accVal < 0 ? 'text-rose-400' : 'text-slate-400'
+                                accVal === null
+                                  ? 'text-slate-600'
+                                  : accVal > 0
+                                    ? 'text-sky-300'
+                                    : accVal < 0
+                                      ? 'text-rose-400'
+                                      : 'text-slate-400'
                               }`
                             )}
                           >
-                            {formatCurrency(accVal)}
+                            {accVal === null ? '-' : formatCurrency(accVal)}
                           </td>
                         ))}
                         <td
