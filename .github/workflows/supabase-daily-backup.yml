@@ -10,13 +10,13 @@ jobs:
   backup:
     runs-on: ubuntu-latest
     steps:
-      - name: Exportar todas as tabelas do Supabase em JSON
+      - name: Exportar todas as tabelas do Supabase em JSON e registrar log
         env:
           SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
-            echo "Secrets SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY nao configurados."
+            echo "Secrets NEXT_PUBLIC_SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY nao configurados."
             exit 1
           fi
 
@@ -36,35 +36,76 @@ jobs:
               "account_viewers"
             ];
 
-            (async () => {
-              const payload = {
-                version: "3.1.0",
-                exportedAt: new Date().toISOString(),
-                tables: {}
-              };
-
-              for (const table of tables) {
-                try {
-                  const res = await fetch(`${url}/rest/v1/${table}?select=*`, {
-                    headers: {
-                      apikey: key,
-                      Authorization: `Bearer ${key}`
-                    }
-                  });
-                  if (res.ok) {
-                    payload.tables[table] = await res.json();
-                  } else {
-                    payload.tables[table] = { skipped: true, status: res.status };
-                  }
-                } catch (err) {
-                  payload.tables[table] = { skipped: true, error: String(err) };
-                }
+            async function logBackup(entry) {
+              try {
+                await fetch(`${url}/rest/v1/backup_logs`, {
+                  method: "POST",
+                  headers: {
+                    apikey: key,
+                    Authorization: `Bearer ${key}`,
+                    "Content-Type": "application/json",
+                    Prefer: "return=minimal"
+                  },
+                  body: JSON.stringify(entry)
+                });
+              } catch (e) {
+                console.warn("Falha ao gravar em backup_logs:", String(e));
               }
+            }
 
+            (async () => {
               const dateTag = new Date().toISOString().slice(0, 10);
               const outFile = `poupix-backup-${dateTag}.json`;
-              fs.writeFileSync(outFile, JSON.stringify(payload, null, 2));
-              console.log("Backup gerado com sucesso:", outFile);
+              let tablesCount = 0;
+              let recordsCount = 0;
+
+              try {
+                const payload = {
+                  version: "3.1.0",
+                  exportedAt: new Date().toISOString(),
+                  tables: {}
+                };
+
+                for (const table of tables) {
+                  try {
+                    const res = await fetch(`${url}/rest/v1/${table}?select=*`, {
+                      headers: {
+                        apikey: key,
+                        Authorization: `Bearer ${key}`
+                      }
+                    });
+                    if (res.ok) {
+                      const rows = await res.json();
+                      payload.tables[table] = rows;
+                      tablesCount += 1;
+                      if (Array.isArray(rows)) recordsCount += rows.length;
+                    } else {
+                      payload.tables[table] = { skipped: true, status: res.status };
+                    }
+                  } catch (err) {
+                    payload.tables[table] = { skipped: true, error: String(err) };
+                  }
+                }
+
+                fs.writeFileSync(outFile, JSON.stringify(payload, null, 2));
+                console.log("Backup gerado com sucesso:", outFile, "Tabelas:", tablesCount, "Registros:", recordsCount);
+
+                await logBackup({
+                  status: "success",
+                  tables_count: tablesCount,
+                  records_count: recordsCount,
+                  file_name: outFile
+                });
+              } catch (fatalErr) {
+                await logBackup({
+                  status: "error",
+                  tables_count: tablesCount,
+                  records_count: recordsCount,
+                  file_name: outFile,
+                  error_message: String(fatalErr)
+                });
+                throw fatalErr;
+              }
             })();
           '
 

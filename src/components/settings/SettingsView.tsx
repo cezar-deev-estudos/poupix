@@ -6,6 +6,7 @@ import { NotificationSettings } from './NotificationSettings';
 import { DashboardCardsSettings } from './DashboardCardsSettings';
 import { SecuritySettings } from './SecuritySettings';
 import { DatabaseBackupCard } from './DatabaseBackupCard';
+import { BackupStatusCard } from './BackupStatusCard';
 import { Database, Shield, Sliders, Bell, LayoutDashboard } from 'lucide-react';
 
 export type SettingsTab = 'preferences' | 'notifications' | 'dashboard' | 'security' | 'backup';
@@ -65,7 +66,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ initialTab = 'dashbo
         {activeTab === 'notifications' && <NotificationSettings />}
         {activeTab === 'dashboard' && <DashboardCardsSettings />}
         {activeTab === 'security' && <SecuritySettings />}
-        {activeTab === 'backup' && <DatabaseBackupCard />}
+        {activeTab === 'backup' && (
+          <div className="space-y-6">
+            <BackupStatusCard />
+            <DatabaseBackupCard />
+          </div>
+        )}
       </div>
     </div>
   );
