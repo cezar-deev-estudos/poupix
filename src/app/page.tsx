@@ -26,6 +26,7 @@ import { VaultView } from '@/components/vault/VaultView';
 import { SettingsView } from '@/components/settings/SettingsView';
 import { UsersManagementView } from '@/components/users/UsersManagementView';
 import { MonitoringView } from '@/components/monitoring/MonitoringView';
+import { MonitoringAlertBanner } from '@/components/monitoring/MonitoringAlertBanner';
 import { TransactionModal, TransactionFlowType } from '@/components/transactions/modal/TransactionModal';
 import { BankStatementImporterModal } from '@/components/importer/BankStatementImporterModal';
 import { AlertsDrawer } from '@/components/alerts/AlertsDrawer';
@@ -285,6 +286,10 @@ function DashboardContent() {
             </div>
           </div>
         )}
+        {activeTab === 'dashboard' && (
+          <MonitoringAlertBanner onOpenMonitoring={() => handleNavigateTab('monitoring')} />
+        )}
+
         {/* Top Header com Seletor de Período & Ações Globais (Apenas no Desktop) */}
         <header className="hidden md:flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-900">
           <div>

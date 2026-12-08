@@ -1396,7 +1396,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           setPendingBankTransactions([]);
         },
         disconnectBank: id => setOpenFinanceConnections(prev => prev.filter(c => c.id !== id)),
-        exportDatabaseBackup: () => JSON.stringify({ version: '3.0.0', exportedAt: new Date().toISOString(), accounts, creditCards, categories, transactions, goals, openFinanceConnections }, null, 2),
+        exportDatabaseBackup: () => JSON.stringify({ version: '3.1.0', exportedAt: new Date().toISOString(), accounts, creditCards, categories, tags, transactions, goals, openFinanceConnections }, null, 2),
         importDatabaseBackup: jsonStr => {
           try {
             const data = JSON.parse(jsonStr);
@@ -1404,6 +1404,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
             setAccounts(data.accounts || []);
             setCreditCards(data.creditCards || []);
             setCategories(data.categories || []);
+            if (Array.isArray(data.tags)) setTags(data.tags);
             setTransactions(data.transactions || []);
             setGoals(data.goals || []);
             setOpenFinanceConnections(data.openFinanceConnections || []);
