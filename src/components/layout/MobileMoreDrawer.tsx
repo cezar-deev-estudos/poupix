@@ -80,6 +80,13 @@ export const MobileMoreDrawer: React.FC<MobileMoreDrawerProps> = ({
       desc: 'Bancos, saldos e transferências',
     },
     {
+      id: 'goals',
+      label: 'Metas & Sonhos',
+      icon: <Sparkles className="w-5 h-5 text-emerald-400" />,
+      color: 'bg-emerald-500/10 border-emerald-500/20',
+      desc: 'Reservas, objetivos e extrato de aportes',
+    },
+    {
       id: 'tags',
       label: 'Tags & Etiquetas',
       icon: <TagIcon className="w-5 h-5 text-amber-400" />,
