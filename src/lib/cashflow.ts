@@ -13,7 +13,8 @@ const MONTH_NAMES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Se
 export function calculateCashFlowProjections(
   currentBalance: number,
   transactions: Transaction[],
-  projectionMonthsCount: number = 12
+  projectionMonthsCount: number = 12,
+  targetCalendarYear?: number
 ): CashFlowMonthProjection[] {
   const now = new Date();
   const currentMonth = now.getMonth();
@@ -36,9 +37,11 @@ export function calculateCashFlowProjections(
   const projections: CashFlowMonthProjection[] = [];
   let runningBalance = currentBalance;
 
-  for (let i = 0; i < projectionMonthsCount; i++) {
-    const targetMonthIndex = (currentMonth + i) % 12;
-    const targetYear = currentYear + Math.floor((currentMonth + i) / 12);
+  const totalSteps = targetCalendarYear ? 12 : projectionMonthsCount;
+
+  for (let i = 0; i < totalSteps; i++) {
+    const targetMonthIndex = targetCalendarYear ? i : (currentMonth + i) % 12;
+    const targetYear = targetCalendarYear ? targetCalendarYear : currentYear + Math.floor((currentMonth + i) / 12);
     const monthLabel = `${MONTH_NAMES[targetMonthIndex]}/${String(targetYear).slice(2)}`;
 
     // Buscar transações reais já cadastradas para este mês/ano específico
