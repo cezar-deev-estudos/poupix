@@ -269,10 +269,10 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
     const monthlyInvestmentPending: number[] = Array(12).fill(0);
     const catMonthTotals: Record<string, number[]> = {};
     const nanoMonthTotals: Record<string, Record<string, number[]>> = {};
-    const catMonthPaidStatus: Record<string, { count: number; unpaid: number }[]> = {};
-    const nanoMonthPaidStatus: Record<string, Record<string, { count: number; unpaid: number }[]>> = {};
+    const catMonthPaidStatus: Record<string, { count: number; unpaid: number; forecast: number }[]> = {};
+    const nanoMonthPaidStatus: Record<string, Record<string, { count: number; unpaid: number; forecast: number }[]>> = {};
 
-    const createEmptyPaidStatus = () => Array.from({ length: 12 }, () => ({ count: 0, unpaid: 0 }));
+    const createEmptyPaidStatus = () => Array.from({ length: 12 }, () => ({ count: 0, unpaid: 0, forecast: 0 }));
 
     activeCategories.forEach(c => {
       catMonthTotals[c.id] = Array(12).fill(0);
@@ -355,6 +355,9 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
             nanoMonthPaidStatus[subId][resolvedNanoKey][txMonth].count += 1;
             if (!isEffectivelyPaid) {
               nanoMonthPaidStatus[subId][resolvedNanoKey][txMonth].unpaid += 1;
+            }
+            if (tx.isDecreasing) {
+              nanoMonthPaidStatus[subId][resolvedNanoKey][txMonth].forecast += 1;
             }
           }
         }
@@ -948,11 +951,22 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
     return 'text-slate-200';
   };
 
+  const hasForecastForCurrentFilter = (paidArr?: { count: number; unpaid: number; forecast: number }[]) => {
+    if (!paidArr) return false;
+    if (selectedMonthFilter === 'all') {
+      return paidArr.some(s => s.forecast > 0);
+    }
+    return Boolean(paidArr[selectedMonthFilter]?.forecast > 0);
+  };
+
   const getNanoPaidColorClass = (
     type: 'income' | 'expense' | 'investment',
     val: number,
-    paidArr?: { count: number; unpaid: number }[]
+    paidArr?: { count: number; unpaid: number; forecast: number }[]
   ) => {
+    if (type === 'expense' && val > 0 && hasForecastForCurrentFilter(paidArr)) {
+      return 'text-amber-400/75';
+    }
     if (val > 0 && isPaidForCurrentFilter(paidArr)) {
       if (type === 'income') return 'text-emerald-400/55';
       if (type === 'expense') return 'text-rose-400/55';
@@ -966,7 +980,7 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
     monthlyValues: number[],
     totalAnnual: number,
     context?: { parentCategory?: { id: string; name: string; color?: string; icon?: string }; subcategory?: { id: string; name: string; color?: string; icon?: string }; nanoName?: string },
-    paidOptions?: { type: 'income' | 'expense' | 'investment'; paidArr?: { count: number; unpaid: number }[]; level: 'subcategory' | 'nano' }
+    paidOptions?: { type: 'income' | 'expense' | 'investment'; paidArr?: { count: number; unpaid: number; forecast?: number }[]; level: 'subcategory' | 'nano' }
   ) => {
     return (
       <div className="grid grid-cols-4 gap-1 p-2 bg-slate-950/80 rounded-xl border border-slate-800/80 mt-1.5 animate-fadeIn">
@@ -975,8 +989,11 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
           const isCurrentSelected = selectedMonthFilter === mIdx;
           const st = paidOptions?.paidArr?.[mIdx];
           const isMonthPaid = Boolean(val > 0 && st && st.count > 0 && st.unpaid === 0);
+          const isMonthForecast = Boolean(val > 0 && st && (st.forecast || 0) > 0);
           let valColorClass = val > 0 ? 'text-slate-200' : 'text-slate-600';
-          if (isMonthPaid && paidOptions) {
+          if (isMonthForecast && paidOptions?.type === 'expense' && paidOptions.level === 'nano') {
+            valColorClass = 'text-amber-400/75';
+          } else if (isMonthPaid && paidOptions) {
             if (paidOptions.type === 'income') {
               valColorClass = paidOptions.level === 'subcategory' ? 'text-emerald-400/70' : 'text-emerald-400/55';
             } else if (paidOptions.type === 'expense') {

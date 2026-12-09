@@ -63,6 +63,22 @@ export function useFinanceCloudSync({
 
   // Armazena um fingerprint dos últimos dados enviados com sucesso para nunca reenviar dados idênticos
   const lastSyncedFingerprintRef = useRef<string>('');
+  const lastSyncedTableFingerprintsRef = useRef<{
+    accounts: string;
+    cards: string;
+    categories: string;
+    tags: string;
+    goals: string;
+    openFinance: string;
+  }>({
+    accounts: '',
+    cards: '',
+    categories: '',
+    tags: '',
+    goals: '',
+    openFinance: '',
+  });
+  const lastLoadedUserIdRef = useRef<string | null>(null);
   // Mapa de assinatura das transações já confirmadas na nuvem para envio estritamente diferencial
   const lastSyncedTxSnapshotsRef = useRef<Map<string, string>>(new Map());
 
@@ -138,14 +154,27 @@ export function useFinanceCloudSync({
   useEffect(() => {
     if (!user) {
       isFirstSyncDone.current = false;
+      lastLoadedUserIdRef.current = null;
       lastSyncedFingerprintRef.current = '';
+      lastSyncedTableFingerprintsRef.current = {
+        accounts: '',
+        cards: '',
+        categories: '',
+        tags: '',
+        goals: '',
+        openFinance: '',
+      };
       lastSyncedTxSnapshotsRef.current.clear();
       resetAuthMetadataSyncCache();
       return;
     }
 
-    // Carregamento inicial forçado apenas ao autenticar
-    loadCloudDataRef.current(true);
+    const targetUid = effectiveUserId || user.id;
+    // Carregamento inicial forçado apenas quando o usuário alvo muda (evita duplicação)
+    if (lastLoadedUserIdRef.current !== targetUid) {
+      lastLoadedUserIdRef.current = targetUid;
+      loadCloudDataRef.current(true);
+    }
 
     const supabase = getSupabaseClient();
     let channel: any = null;
@@ -221,9 +250,25 @@ export function useFinanceCloudSync({
       .join(';');
     const transactionsChecksum = transactions.map(getTransactionSyncSignature).join(';');
     const goalsSummary = goals
-      .map(g => `${g.id}:${g.name}:${g.targetAmount}:${g.currentAmount}:${g.completed ? '1' : '0'}`)
+      .map(g => `${g.id}:${g.name}:${g.targetAmount}:${g.currentAmount}:${JSON.stringify(g.contributions || [])}:${g.completed ? '1' : '0'}`)
       .join(';');
-    const currentFingerprint = `${accountsSummary}|${cardsSummary}|${categoriesBudgetSummary}|${tags.length}|${transactionsChecksum}|${goalsSummary}|${openFinanceConnections.length}`;
+    const tagsSummary = tags.map(t => `${t.id}:${t.name}:${t.color}`).join(';');
+    const openFinanceSummary = openFinanceConnections.map(o => `${o.id}:${o.status}:${o.lastSyncAt}`).join(';');
+    const currentFingerprint = `${accountsSummary}|${cardsSummary}|${categoriesBudgetSummary}|${tagsSummary}|${transactionsChecksum}|${goalsSummary}|${openFinanceSummary}`;
+
+    // Na primeira passagem pós-carregamento, apenas memoriza os fingerprints atuais sem reenviar tudo
+    if (!lastSyncedFingerprintRef.current) {
+      lastSyncedFingerprintRef.current = currentFingerprint;
+      lastSyncedTableFingerprintsRef.current = {
+        accounts: accountsSummary,
+        cards: cardsSummary,
+        categories: categoriesBudgetSummary,
+        tags: tagsSummary,
+        goals: goalsSummary,
+        openFinance: openFinanceSummary,
+      };
+      return;
+    }
 
     // Se o fingerprint for idêntico ao último sincronizado com sucesso, não faz nada
     if (lastSyncedFingerprintRef.current === currentFingerprint) {
@@ -264,29 +309,39 @@ export function useFinanceCloudSync({
       clearTimeout(syncTimeoutRef.current);
     }
 
-    // Debounce seguro de 1500ms para acumular edições e não bombardear o banco
+    // Debounce seguro de 2500ms para acumular edições e não bombardear o banco
     syncTimeoutRef.current = setTimeout(async () => {
       syncTimeoutRef.current = null;
       isSyncingToCloud.current = true;
       syncHistoryTimestampsRef.current.push(Date.now());
       try {
+        const prevTables = lastSyncedTableFingerprintsRef.current;
         // Envia apenas as transações novas ou efetivamente alteradas desde o último sync confirmado
         const dirtyTransactions = getDirtyTransactions(transactions, lastSyncedTxSnapshotsRef.current);
 
+        // Envia APENAS as tabelas cujo fingerprint mudou desde o último sync confirmado
         const result = await syncAllToSupabase({
           currentUser,
-          accounts,
-          creditCards,
-          categories,
-          tags,
+          accounts: accountsSummary !== prevTables.accounts ? accounts : [],
+          creditCards: cardsSummary !== prevTables.cards ? creditCards : [],
+          categories: categoriesBudgetSummary !== prevTables.categories ? categories : [],
+          tags: tagsSummary !== prevTables.tags ? tags : [],
           transactions: dirtyTransactions,
-          goals,
-          openFinanceConnections,
+          goals: goalsSummary !== prevTables.goals ? goals : [],
+          openFinanceConnections: openFinanceSummary !== prevTables.openFinance ? openFinanceConnections : [],
         });
 
         if (result.success) {
           lastSyncTimestampRef.current = Date.now();
           lastSyncedFingerprintRef.current = currentFingerprint;
+          lastSyncedTableFingerprintsRef.current = {
+            accounts: accountsSummary,
+            cards: cardsSummary,
+            categories: categoriesBudgetSummary,
+            tags: tagsSummary,
+            goals: goalsSummary,
+            openFinance: openFinanceSummary,
+          };
           lastSyncedTxSnapshotsRef.current = buildTransactionSnapshotMap(transactions);
           // Cooldown de 15s após envio para impedir qualquer re-fetch de eco imediato
           blockRemoteFetchUntilRef.current = Date.now() + 15000;

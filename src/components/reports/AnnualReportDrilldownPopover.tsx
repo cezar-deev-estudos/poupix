@@ -329,6 +329,15 @@ export const AnnualReportDrilldownPopover: React.FC<AnnualReportDrilldownPopover
                         </span>
                       ) : null}
 
+                      {tx.isDecreasing && (
+                        <span
+                          className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/35 text-[9.5px] font-semibold"
+                          title="Despesa Decrescente (Previsão)"
+                        >
+                          Previsão
+                        </span>
+                      )}
+
                       {tx.paid ? (
                         <span className="flex items-center gap-0.5 text-emerald-400 ml-auto">
                           <CheckCircle2 className="w-2.5 h-2.5" />
