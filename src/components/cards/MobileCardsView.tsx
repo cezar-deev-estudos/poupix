@@ -243,6 +243,9 @@ export const MobileCardsView: React.FC<MobileCardsViewProps> = ({
     if (isInvoicePeriodPaid(card, transactions, targetYear, targetMonth)) {
       return 'paid';
     }
+    if (card.manualInvoiceStatus && card.manualInvoiceStatus[targetPeriodKey] === 'open') {
+      return 'open';
+    }
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const dueDate = new Date(targetYear, targetMonth, card.dueDay);

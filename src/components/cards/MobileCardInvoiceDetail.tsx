@@ -82,6 +82,7 @@ export const MobileCardInvoiceDetail: React.FC<MobileCardInvoiceDetailProps> = (
   const [searchTerm, setSearchTerm] = useState('');
   const [isActionDrawerOpen, setIsActionDrawerOpen] = useState(false);
   const [isAdvancePaymentOpen, setIsAdvancePaymentOpen] = useState(false);
+  const [isClosedEditNoticeOpen, setIsClosedEditNoticeOpen] = useState(false);
 
   useEffect(() => {
     setFilterType(initialFilterType);
@@ -463,7 +464,13 @@ export const MobileCardInvoiceDetail: React.FC<MobileCardInvoiceDetailProps> = (
                   return (
                     <div
                       key={tx.id}
-                      onClick={() => onEditTransaction(tx)}
+                      onClick={() => {
+                        if (invoiceStatus === 'open') {
+                          onEditTransaction(tx);
+                        } else {
+                          setIsClosedEditNoticeOpen(true);
+                        }
+                      }}
                       className="bg-[#1c1c20]/90 border border-slate-800/80 rounded-2xl p-3.5 flex items-center justify-between gap-3 transition-transform active:scale-[0.99] cursor-pointer hover:border-slate-700"
                     >
                       {/* Ícone Categoria + Descrição */}
@@ -555,6 +562,44 @@ export const MobileCardInvoiceDetail: React.FC<MobileCardInvoiceDetailProps> = (
           onOpenNewExpense(card.id);
         }}
       />
+      {/* Aviso customizado ao tentar editar despesa com fatura fechada/paga */}
+      {isClosedEditNoticeOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+          onClick={() => setIsClosedEditNoticeOpen(false)}
+        >
+          <div
+            className="bg-slate-900 border border-amber-500/40 rounded-3xl w-full max-w-sm p-5 space-y-4 shadow-2xl"
+            onClick={e => e.stopPropagation()}
+          >
+            <h3 className="text-base font-bold text-amber-300">
+              {invoiceStatus === 'paid' ? 'Fatura Paga' : 'Fatura Fechada'}
+            </h3>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Esta fatura está {invoiceStatus === 'paid' ? 'paga' : 'fechada'}. Para editar despesas desta fatura, reabra a fatura primeiro.
+            </p>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setIsClosedEditNoticeOpen(false)}
+                className="px-4 py-2 text-xs text-slate-400 hover:text-white cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsClosedEditNoticeOpen(false);
+                  onToggleInvoiceStatus(card);
+                }}
+                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer"
+              >
+                Reabrir Fatura
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

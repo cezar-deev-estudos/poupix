@@ -96,6 +96,7 @@ export const CardInvoiceDetailView: React.FC<CardInvoiceDetailViewProps> = ({
   const [deletingTransaction, setDeletingTransaction] = useState<Transaction | null>(null);
   const [deleteMode, setDeleteMode] = useState<ScopeMode>('single');
   const [isConfirmReopenModalOpen, setIsConfirmReopenModalOpen] = useState(false);
+  const [isClosedEditNoticeOpen, setIsClosedEditNoticeOpen] = useState(false);
 
   // Handler de Exclusão
   const handleConfirmDelete = () => {
@@ -538,7 +539,18 @@ export const CardInvoiceDetailView: React.FC<CardInvoiceDetailViewProps> = ({
                     const isExpense = tx.type === 'expense';
 
                     return (
-                      <tr key={tx.id} className="hover:bg-slate-800/40 transition-colors group">
+                      <tr
+                        key={tx.id}
+                        onClick={() => {
+                          if (isOpen) {
+                            onEditTransaction(tx);
+                          } else {
+                            setIsClosedEditNoticeOpen(true);
+                          }
+                        }}
+                        className="hover:bg-slate-800/40 transition-colors group cursor-pointer"
+                        title={isOpen ? 'Clique para editar esta despesa' : 'Fatura fechada — clique para reabrir e editar'}
+                      >
                         {/* Situação */}
                         <td className="py-3 px-3">
                           <div className="w-6 h-6 rounded-full bg-teal-500/20 border border-teal-500/40 flex items-center justify-center text-teal-400">
@@ -614,7 +626,10 @@ export const CardInvoiceDetailView: React.FC<CardInvoiceDetailViewProps> = ({
                               {/* Botão Editar (✏️) */}
                               <button
                                 type="button"
-                                onClick={() => onEditTransaction(tx)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onEditTransaction(tx);
+                                }}
                                 className="p-1.5 text-slate-300 hover:text-white hover:bg-slate-800 rounded-lg transition-all cursor-pointer"
                                 title="Editar"
                               >
@@ -762,6 +777,21 @@ export const CardInvoiceDetailView: React.FC<CardInvoiceDetailViewProps> = ({
           onCancel={() => setDeletingTransaction(null)}
         />
       )}
+
+      {/* Modal de Aviso ao Tentar Editar Despesa em Fatura Fechada/Paga */}
+      <ConfirmModal
+        isOpen={isClosedEditNoticeOpen}
+        title={invoiceStatus === 'paid' ? 'Fatura Paga' : 'Fatura Fechada'}
+        message={`Esta fatura está ${invoiceStatus === 'paid' ? 'paga' : 'fechada'}. Para editar ou alterar despesas desta fatura, reabra a fatura primeiro. Deseja reabrir agora?`}
+        confirmLabel="Reabrir Fatura"
+        cancelLabel="Cancelar"
+        variant="warning"
+        onConfirm={() => {
+          setIsClosedEditNoticeOpen(false);
+          onToggleInvoiceStatus(card, periodKey);
+        }}
+        onCancel={() => setIsClosedEditNoticeOpen(false)}
+      />
 
       {/* Modal de Confirmação para Reabrir Fatura */}
       <ConfirmModal

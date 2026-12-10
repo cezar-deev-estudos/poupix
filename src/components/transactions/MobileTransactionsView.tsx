@@ -380,13 +380,23 @@ export const MobileTransactionsView: React.FC<MobileTransactionsViewProps> = ({
       const isPaid = isInvoicePaid || txList.every(t => t.paid);
       
       const dueDateStr = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}-${String(card?.dueDay || 10).padStart(2, '0')}`;
+      const invoicePaidDesc = card ? `pagamento de fatura - ${card.name.toLowerCase()}` : '';
+      const debitTx = isPaid && card
+        ? allTransactions.find(
+            t =>
+              !t.creditCardId &&
+              t.description.toLowerCase() === invoicePaidDesc &&
+              (t.date.startsWith(currentPeriodKey) || t.notes?.includes(currentPeriodKey))
+          )
+        : undefined;
+      const displayDateStr = debitTx?.date || dueDateStr;
       const linkedAccountId = txList.find(t => t.accountId)?.accountId || accounts[0]?.id;
 
       aggregatedCardItems.push({
         id: `grouped-card-${cardId}-${currentPeriodKey}`,
         description: card ? `Cartão ${card.name}` : 'Cartão de Crédito',
         amount: totalAmount,
-        date: dueDateStr,
+        date: displayDateStr,
         invoiceDate: dueDateStr,
         type: 'expense',
         categoryId: 'grouped-card-category',
@@ -457,11 +467,21 @@ export const MobileTransactionsView: React.FC<MobileTransactionsViewProps> = ({
         const card = creditCards.find(c => isSameId(c.id, cardId));
         const dueDay = card?.dueDay || 10;
         const cardDueDateStr = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}-${String(dueDay).padStart(2, '0')}`;
+        const isPaid = card?.manualInvoiceStatus?.[currentPeriodKey] === 'paid' || txList.every(t => t.paid);
+        const invoicePaidDesc = card ? `pagamento de fatura - ${card.name.toLowerCase()}` : '';
+        const debitTx = isPaid && card
+          ? allTransactions.find(
+              t =>
+                !t.creditCardId &&
+                t.description.toLowerCase() === invoicePaidDesc &&
+                (t.date.startsWith(currentPeriodKey) || t.notes?.includes(currentPeriodKey))
+            )
+          : undefined;
+        const effectiveCardDateStr = debitTx?.date || cardDueDateStr;
 
-        // A fatura agrupada só aparece se o dia selecionado for o dia de vencimento deste cartão
-        if (cardDueDateStr === heatmapModalDate) {
+        // A fatura agrupada aparece na data efetiva do pagamento (se paga com data alterada) ou no vencimento
+        if (effectiveCardDateStr === heatmapModalDate) {
           const totalAmount = txList.reduce((acc, t) => acc + t.amount, 0);
-          const isPaid = card?.manualInvoiceStatus?.[currentPeriodKey] === 'paid' || txList.every(t => t.paid);
           const linkedAccountId = txList.find(t => t.accountId)?.accountId || accounts[0]?.id;
 
           groupedCardItems.push({
@@ -469,7 +489,7 @@ export const MobileTransactionsView: React.FC<MobileTransactionsViewProps> = ({
             description: card ? `Cartão ${card.name}` : 'Cartão de Crédito',
             amount: totalAmount,
             date: heatmapModalDate,
-            invoiceDate: heatmapModalDate,
+            invoiceDate: cardDueDateStr,
             type: 'expense',
             categoryId: 'grouped-card-category',
             creditCardId: cardId,

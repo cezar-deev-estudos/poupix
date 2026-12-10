@@ -234,6 +234,9 @@ export function isTransactionInInvoicePeriod(
  * Para transações normais de conta/carteira, retorna a data original (date).
  */
 export function getEffectiveTransactionDate(tx: Transaction, card?: CreditCard): string {
+  if ((tx.id?.startsWith('grouped-card-') || tx.categoryId === 'grouped-card-category') && tx.paid && tx.date) {
+    return tx.date;
+  }
   if (tx.creditCardId) {
     if (tx.invoiceDate) return tx.invoiceDate;
     if (card) {

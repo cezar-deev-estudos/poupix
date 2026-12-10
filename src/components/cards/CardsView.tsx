@@ -189,10 +189,12 @@ export const CardsView: React.FC<CardsViewProps> = ({ onNavigateToTransactions, 
   };
 
   // Status da fatura de cada cartão (Aberta, Fechada, Vencida, Paga)
-  // Regra: se hoje > data de fechamento, a fatura fecha automaticamente (mesmo que estivesse aberta temporariamente).
   const getCardInvoiceStatus = (card: CreditCard): 'open' | 'closed' | 'overdue' | 'paid' => {
     if (isInvoicePeriodPaid(card, transactions, targetYear, targetMonth)) {
       return 'paid';
+    }
+    if (card.manualInvoiceStatus && card.manualInvoiceStatus[targetPeriodKey] === 'open') {
+      return 'open';
     }
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -418,7 +420,7 @@ export const CardsView: React.FC<CardsViewProps> = ({ onNavigateToTransactions, 
             setTransactionToEdit(tx);
             setIsTxModalOpen(true);
           }}
-          onToggleInvoiceStatus={(c, pKey) => handleToggleInvoiceStatus(c, pKey)}
+          onToggleInvoiceStatus={(c, pKey) => executeToggleInvoiceStatus(c, pKey)}
           onPayInvoice={(c, pKey) => handleOpenPayInvoice(c, pKey)}
         />
 

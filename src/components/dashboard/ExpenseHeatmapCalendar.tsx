@@ -26,7 +26,7 @@ export const ExpenseHeatmapCalendar: React.FC<ExpenseHeatmapCalendarProps> = ({
   onSelectDate,
   compact = false,
 }) => {
-  const { creditCards } = useFinance();
+  const { creditCards, transactions: allTransactions } = useFinance();
 
   // 1. Agrupar despesas e receitas por dia (YYYY-MM-DD)
   const { dailyTotals, dailyIncomes, maxExpense, weekendRatio, activeDaysCount, totalMonthExpenses } = useMemo(() => {
@@ -39,18 +39,35 @@ export const ExpenseHeatmapCalendar: React.FC<ExpenseHeatmapCalendarProps> = ({
     let weekdayDays = 0;
     let totalAll = 0;
 
+    const periodKey = `${year}-${String(month + 1).padStart(2, '0')}`;
+    const cardPaidDateMap = new Map<string, string>();
+    creditCards.forEach(card => {
+      const invoicePaidDesc = `pagamento de fatura - ${card.name.toLowerCase()}`;
+      const debitTx = allTransactions.find(
+        tx =>
+          !tx.creditCardId &&
+          tx.description.toLowerCase() === invoicePaidDesc &&
+          (tx.date.startsWith(periodKey) || tx.notes?.includes(periodKey))
+      );
+      if (debitTx?.date) {
+        cardPaidDateMap.set(card.id, debitTx.date.split('T')[0]);
+      }
+    });
+
     transactions.forEach(t => {
       let dateStr = '';
 
       if (t.creditCardId) {
-        // Despesas de Cartão de Crédito incidem na data de vencimento da fatura
+        // Despesas de Cartão de Crédito incidem na data efetiva do pagamento (se paga) ou no vencimento da fatura
         const card = creditCards.find(c => isSameId(c.id, t.creditCardId));
         const invoicePeriod = getTransactionInvoicePeriod(t, card);
         // Garantir que a fatura pertence ao mês e ano visualizados no calendário
         if (invoicePeriod.year !== year || invoicePeriod.month !== month) return;
 
+        const isPaid = card?.manualInvoiceStatus?.[periodKey] === 'paid' || t.paid;
+        const paidDate = isPaid && card ? cardPaidDateMap.get(card.id) : undefined;
         const dueDay = card?.dueDay || 10;
-        dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(dueDay).padStart(2, '0')}`;
+        dateStr = paidDate || `${year}-${String(month + 1).padStart(2, '0')}-${String(dueDay).padStart(2, '0')}`;
       } else {
         // Transações de conta/carteira utilizam a data de lançamento
         dateStr = t.date ? t.date.split('T')[0] : '';
@@ -97,7 +114,7 @@ export const ExpenseHeatmapCalendar: React.FC<ExpenseHeatmapCalendarProps> = ({
       activeDaysCount: Object.keys(totals).length,
       totalMonthExpenses: totalAll,
     };
-  }, [transactions, year, month, creditCards]);
+  }, [transactions, allTransactions, year, month, creditCards]);
 
   // 2. Construir matriz de dias do mês (com offset inicial)
   const calendarDays = useMemo(() => {
