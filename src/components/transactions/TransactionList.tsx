@@ -142,6 +142,14 @@ export const TransactionList: React.FC<TransactionListProps> = ({ limit, showAll
                       <span className="truncate">{accountName}</span>
                     )}
                   </div>
+                  {tx.notes?.trim() && (
+                    <p
+                      className="text-[11px] text-slate-500 truncate mt-0.5"
+                      title={tx.notes}
+                    >
+                      {tx.notes}
+                    </p>
+                  )}
                 </div>
               </div>
 

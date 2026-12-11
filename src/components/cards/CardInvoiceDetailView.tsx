@@ -563,19 +563,29 @@ export const CardInvoiceDetailView: React.FC<CardInvoiceDetailViewProps> = ({
                           {formatShortDate(tx.date)}
                         </td>
 
-                        {/* Descrição com ícone azul de notas/anexos se houver */}
+                        {/* Descrição com observação abaixo e ícone azul de notas se houver */}
                         <td className="py-3 px-3">
-                          <div className="flex items-center gap-2">
-                            <span className="font-normal text-slate-100 truncate max-w-[200px]" title={tx.description}>
-                              {tx.description}
-                            </span>
-                            {tx.notes && (
-                              <div
-                                className="w-5 h-5 rounded-full bg-sky-500/20 text-sky-400 flex items-center justify-center shrink-0 cursor-help"
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="font-normal text-slate-100 truncate max-w-[220px]" title={tx.description}>
+                                {tx.description}
+                              </span>
+                              {tx.notes?.trim() && (
+                                <div
+                                  className="w-5 h-5 rounded-full bg-sky-500/20 text-sky-400 flex items-center justify-center shrink-0 cursor-help"
+                                  title={tx.notes}
+                                >
+                                  <FileText className="w-3 h-3" />
+                                </div>
+                              )}
+                            </div>
+                            {tx.notes?.trim() && (
+                              <p
+                                className="text-[11px] text-slate-400 truncate max-w-[260px] mt-0.5"
                                 title={tx.notes}
                               >
-                                <FileText className="w-3 h-3" />
-                              </div>
+                                {tx.notes}
+                              </p>
                             )}
                           </div>
                         </td>
