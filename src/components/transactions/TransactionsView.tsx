@@ -42,7 +42,7 @@ const MONTH_NAMES = [
 
 interface TransactionsViewProps {
   initialTypeFilter?: 'all' | 'income' | 'expense' | 'transfer';
-  initialStatusFilter?: 'all' | 'pending' | 'paid';
+  initialStatusFilter?: 'all' | 'pending' | 'paid' | 'forecast';
   initialHeatmapOpen?: boolean;
 }
 
@@ -98,7 +98,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   React.useEffect(() => {
     if (typeof initialHeatmapOpen === 'boolean') {
       setIsHeatmapOpen(initialHeatmapOpen);
-    } else if (initialStatusFilter === 'pending') {
+    } else if (initialStatusFilter === 'pending' || initialStatusFilter === 'forecast') {
       setIsHeatmapOpen(false);
     }
   }, [initialHeatmapOpen, initialStatusFilter]);
@@ -118,14 +118,19 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     categoryId: '',
     accountId: '',
     tag: '',
-    status: initialStatusFilter || 'all',
+    status: initialStatusFilter === 'forecast' ? 'pending' : (initialStatusFilter || 'all'),
     type: 'all',
     saveFilter: false,
   });
+  const [onlyForecast, setOnlyForecast] = useState(initialStatusFilter === 'forecast');
 
   React.useEffect(() => {
     if (initialStatusFilter) {
-      setAdvancedFilter(prev => ({ ...prev, status: initialStatusFilter }));
+      setOnlyForecast(initialStatusFilter === 'forecast');
+      setAdvancedFilter(prev => ({
+        ...prev,
+        status: initialStatusFilter === 'forecast' ? 'pending' : initialStatusFilter,
+      }));
     }
   }, [initialStatusFilter]);
 
@@ -255,6 +260,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
 
       if (advancedFilter.status === 'paid' && !isTxEffectivelyPaid) return false;
       if (advancedFilter.status === 'pending' && isTxEffectivelyPaid) return false;
+      if (onlyForecast && (!tx.isDecreasing || isTxEffectivelyPaid || tx.amount <= 0)) return false;
       if (advancedFilter.type === 'creditCard') {
         if (!tx.creditCardId) return false;
       } else if (advancedFilter.type === 'expense') {
@@ -342,7 +348,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     });
 
     return [...nonCardTransactions, ...aggregatedCardItems];
-  }, [baseTransactions, allTransactions, activeTypeFilter, searchQuery, advancedFilter, groupByCard, creditCards, accounts, categories, selectedYear, selectedMonth]);
+  }, [baseTransactions, allTransactions, activeTypeFilter, searchQuery, advancedFilter, onlyForecast, groupByCard, creditCards, accounts, categories, selectedYear, selectedMonth]);
 
   // Transações do dia selecionado no Mapa de Calor (usando baseTransactions para manter Receitas e Despesas intactas)
   const {

@@ -103,7 +103,7 @@ function DashboardContent() {
   }, [userId]);
 
   const [selectedTxFilter, setSelectedTxFilter] = useState<'all' | 'income' | 'expense' | 'transfer'>('all');
-  const [selectedTxStatusFilter, setSelectedTxStatusFilter] = useState<'all' | 'pending' | 'paid'>('all');
+  const [selectedTxStatusFilter, setSelectedTxStatusFilter] = useState<'all' | 'pending' | 'paid' | 'forecast'>('all');
   const [selectedDetailCardId, setSelectedDetailCardId] = useState<string | null>(null);
   const [pendingAlertsTab, setPendingAlertsTab] = useState<AlertTabFilter>('closed_invoices');
   const [isNewTxModalOpen, setIsNewTxModalOpen] = useState(false);
@@ -213,7 +213,7 @@ function DashboardContent() {
     tab: ActiveTab,
     filterType?: 'all' | 'income' | 'expense' | 'transfer',
     cardId?: string,
-    statusFilter?: 'all' | 'pending' | 'paid'
+    statusFilter?: 'all' | 'pending' | 'paid' | 'forecast'
   ) => {
     if (tab === 'pending-alerts') {
       if (cardId === 'overdue_invoices' || cardId === 'closed_invoices' || cardId === 'reminders') {

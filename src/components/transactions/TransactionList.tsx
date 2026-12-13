@@ -99,7 +99,9 @@ export const TransactionList: React.FC<TransactionListProps> = ({ limit, showAll
               : card
               ? card.name
               : acc?.name || 'Conta';
-          const categoryName = cat?.name || 'Geral';
+          const categoryName = parentCat && directCat
+            ? `${parentCat.name} / ${directCat.name}`
+            : cat?.name || 'Geral';
 
           return (
             <div

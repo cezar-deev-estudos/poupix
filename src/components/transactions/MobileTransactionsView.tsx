@@ -50,7 +50,7 @@ const WEEKDAY_NAMES = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
 interface MobileTransactionsViewProps {
   initialTypeFilter?: 'all' | 'income' | 'expense' | 'transfer';
-  initialStatusFilter?: 'all' | 'pending' | 'paid';
+  initialStatusFilter?: 'all' | 'pending' | 'paid' | 'forecast';
   initialHeatmapOpen?: boolean;
 }
 
@@ -114,7 +114,7 @@ export const MobileTransactionsView: React.FC<MobileTransactionsViewProps> = ({
   React.useEffect(() => {
     if (typeof initialHeatmapOpen === 'boolean') {
       setIsHeatmapOpen(initialHeatmapOpen);
-    } else if (initialStatusFilter === 'pending') {
+    } else if (initialStatusFilter === 'pending' || initialStatusFilter === 'forecast') {
       setIsHeatmapOpen(false);
     }
   }, [initialHeatmapOpen, initialStatusFilter]);
@@ -133,14 +133,19 @@ export const MobileTransactionsView: React.FC<MobileTransactionsViewProps> = ({
     categoryId: '',
     accountId: '',
     tag: '',
-    status: initialStatusFilter || 'all',
+    status: initialStatusFilter === 'forecast' ? 'pending' : (initialStatusFilter || 'all'),
     type: 'all',
     saveFilter: false,
   });
+  const [onlyForecast, setOnlyForecast] = useState(initialStatusFilter === 'forecast');
 
   React.useEffect(() => {
     if (initialStatusFilter) {
-      setAdvancedFilter(prev => ({ ...prev, status: initialStatusFilter }));
+      setOnlyForecast(initialStatusFilter === 'forecast');
+      setAdvancedFilter(prev => ({
+        ...prev,
+        status: initialStatusFilter === 'forecast' ? 'pending' : initialStatusFilter,
+      }));
     }
   }, [initialStatusFilter]);
 
@@ -331,6 +336,7 @@ export const MobileTransactionsView: React.FC<MobileTransactionsViewProps> = ({
 
       if (advancedFilter.status === 'paid' && !isTxEffectivelyPaid) return false;
       if (advancedFilter.status === 'pending' && isTxEffectivelyPaid) return false;
+      if (onlyForecast && (!tx.isDecreasing || isTxEffectivelyPaid || tx.amount <= 0)) return false;
       if (advancedFilter.type === 'creditCard') {
         if (!tx.creditCardId) return false;
       } else if (advancedFilter.type === 'expense') {
@@ -409,7 +415,7 @@ export const MobileTransactionsView: React.FC<MobileTransactionsViewProps> = ({
     });
 
     return [...nonCardTransactions, ...aggregatedCardItems];
-  }, [filteredTransactions, activeTypeFilter, searchQuery, advancedFilter, groupByCard, creditCards, accounts, categories, selectedYear, selectedMonth]);
+  }, [filteredTransactions, allTransactions, activeTypeFilter, searchQuery, advancedFilter, onlyForecast, groupByCard, creditCards, accounts, categories, selectedYear, selectedMonth]);
 
   // Transações do dia selecionado para o card suspenso (Mobile)
   const effectiveHeatmapDate = useMemo(() => {

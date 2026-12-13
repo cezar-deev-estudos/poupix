@@ -4,7 +4,7 @@ import React, { useMemo } from 'react';
 import { useFinance } from '@/context/FinanceContext';
 import { formatCurrency } from '@/lib/utils';
 import { isTransactionInInvoicePeriod, isInvoicePeriodPaid, isSameId, getTransactionInvoicePeriod } from '@/lib/invoiceHelpers';
-import { ArrowDown, ArrowUp, FileText, Building2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, FileText, Building2, TrendingDown } from 'lucide-react';
 import { ActiveTab } from '../layout/Sidebar';
 
 interface PendingAlertsCardsProps {
@@ -12,7 +12,7 @@ interface PendingAlertsCardsProps {
     tab: ActiveTab,
     filterType?: 'all' | 'income' | 'expense' | 'transfer',
     cardId?: string,
-    statusFilter?: 'all' | 'pending' | 'paid'
+    statusFilter?: 'all' | 'pending' | 'paid' | 'forecast'
   ) => void;
 }
 
@@ -52,6 +52,15 @@ export const PendingAlertsCards: React.FC<PendingAlertsCardsProps> = ({ onNaviga
   // 2. Receitas Pendentes no mês selecionado
   const pendingIncomesData = useMemo(() => {
     const list = filteredTransactions.filter(t => t.type === 'income' && !t.paid);
+    const total = list.reduce((sum, t) => sum + t.amount, 0);
+    return { count: list.length, total };
+  }, [filteredTransactions]);
+
+  // 2.5. Despesas Previstas (Decrescentes com saldo restante > 0 no mês)
+  const forecastExpensesData = useMemo(() => {
+    const list = filteredTransactions.filter(
+      t => t.type === 'expense' && Boolean(t.isDecreasing) && !t.paid && t.amount > 0
+    );
     const total = list.reduce((sum, t) => sum + t.amount, 0);
     return { count: list.length, total };
   }, [filteredTransactions]);
@@ -163,6 +172,19 @@ export const PendingAlertsCards: React.FC<PendingAlertsCardsProps> = ({ onNaviga
       });
     }
 
+    if (forecastExpensesData.count > 0 && forecastExpensesData.total > 0) {
+      list.push({
+        id: 'forecast-expenses',
+        title: 'Despesas previstas (Restam)',
+        count: forecastExpensesData.count,
+        amount: forecastExpensesData.total,
+        amountColor: 'text-amber-400',
+        badgeBg: 'bg-amber-500',
+        icon: <TrendingDown className="w-4 h-4 stroke-[2.2]" />,
+        onClick: () => onNavigateTab('transactions', 'expense', undefined, 'forecast'),
+      });
+    }
+
     if (pendingBankTransactions && pendingBankTransactions.length > 0) {
       const totalAmount = pendingBankTransactions.reduce((acc, p) => acc + p.amount, 0);
       list.push({
@@ -178,7 +200,7 @@ export const PendingAlertsCards: React.FC<PendingAlertsCardsProps> = ({ onNaviga
     }
 
     return list;
-  }, [pendingExpensesData, pendingIncomesData, invoiceAlertsData, pendingBankTransactions, onNavigateTab]);
+  }, [pendingExpensesData, pendingIncomesData, forecastExpensesData, invoiceAlertsData, pendingBankTransactions, onNavigateTab]);
 
   // Se não houver itens pendentes, o bloco fica totalmente oculto
   if (items.length === 0) {

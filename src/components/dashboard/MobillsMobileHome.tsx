@@ -48,7 +48,7 @@ interface MobillsMobileHomeProps {
     tab: ActiveTab,
     filterType?: 'all' | 'income' | 'expense' | 'transfer',
     cardId?: string,
-    statusFilter?: 'all' | 'pending' | 'paid'
+    statusFilter?: 'all' | 'pending' | 'paid' | 'forecast'
   ) => void;
   onOpenNewTransaction: (flowType?: TransactionFlowType, defaultCreditCardId?: string) => void;
   onOpenAlerts?: () => void;
