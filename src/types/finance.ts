@@ -94,6 +94,7 @@ export interface Transaction {
   paid: boolean;
   tags?: string[];
   notes?: string;
+  location?: string; // Local ou estabelecimento opcional da transação
   isRecurring?: boolean;
   recurringPeriod?: 'daily' | 'weekly' | 'monthly' | 'yearly';
   recurringGroupId?: string; // ID do grupo da despesa fixa

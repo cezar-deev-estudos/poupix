@@ -11,6 +11,7 @@ import { TagsChipSelector } from './TagsChipSelector';
 import { DescriptionInputAutocomplete, SuggestionItem } from './DescriptionInputAutocomplete';
 import { CategorySelectorDropdown } from './CategorySelectorDropdown';
 import { AccountSelectorDropdown } from './AccountSelectorDropdown';
+import { LocationInputAutocomplete } from './LocationInputAutocomplete';
 import { FileText, Heart, ChevronDown, Pin, RefreshCw, Check, Trash2 } from 'lucide-react';
 
 interface ExpenseFormProps {
@@ -86,6 +87,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
   const [showMoreDetails, setShowMoreDetails] = useState(false);
   const [tags, setTags] = useState<string[]>(initialData?.tags || []);
   const [notes, setNotes] = useState(initialData?.notes || '');
+  const [location, setLocation] = useState(initialData?.location || '');
   const [isRecurring, setIsRecurring] = useState(initialData?.isRecurring ?? false);
   const [isRepeat, setIsRepeat] = useState(!!initialData?.installmentTotal);
   const [repeatCount, setRepeatCount] = useState(initialData?.installmentTotal || 2);
@@ -134,6 +136,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
       setIsDecreasing(Boolean(initialData.isDecreasing));
       setTags(initialData.tags || []);
       setNotes(initialData.notes || '');
+      setLocation(initialData.location || '');
       setIsRecurring(Boolean(initialData.isRecurring));
       setIsRepeat(Boolean(initialData.installmentTotal));
       setRepeatCount(initialData.installmentTotal || 2);
@@ -177,6 +180,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
         isFavorite,
         tags: tags.length > 0 ? tags : undefined,
         notes: notes.trim() || undefined,
+        location: location.trim() || undefined,
         isRecurring,
         recurringPeriod: isRecurring ? 'monthly' : undefined,
         installmentTotal: isRepeat ? Number(repeatCount) : undefined,
@@ -189,6 +193,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
     if (createAnother) {
       setAmount('');
       setDescription('');
+      setLocation('');
       setIsDecreasing(false);
       setShowValidation(false);
     }
@@ -280,68 +285,6 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
             selectedCategoryId={categoryId || undefined}
           />
 
-          {/* Opção Despesa Decrescente (Meta/Previsão do Mês para Nano Categoria) */}
-          {description.trim().length > 0 && (
-            <div className="flex flex-col gap-2 p-3 bg-slate-900/60 border border-slate-800 rounded-2xl transition-all">
-              <div className="flex items-center justify-between">
-                <div className="flex flex-col">
-                  <span className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
-                    <span className="text-rose-400">📉</span>
-                    Despesa Decrescente (Previsão)
-                  </span>
-                  <span className="text-[10px] text-slate-400">
-                    O valor acima é a reserva inicial. Ele diminui automaticamente conforme novos lançamentos de "{description.trim()}" no mês.
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsDecreasing(!isDecreasing)}
-                  className={`w-9 h-5 rounded-full transition-colors relative cursor-pointer shrink-0 ml-3 ${
-                    isDecreasing ? 'bg-rose-500' : 'bg-slate-800'
-                  }`}
-                >
-                  <span
-                    className={`block w-3.5 h-3.5 rounded-full bg-white transition-transform ${
-                      isDecreasing ? 'translate-x-4' : 'translate-x-0.5'
-                    }`}
-                  />
-                </button>
-              </div>
-
-              {isDecreasing && (
-                <div className="flex items-center justify-between pt-2 border-t border-slate-800/80 text-[11px]">
-                  <span className="text-slate-400 font-medium">Saldo Restante Atual:</span>
-                  <span className="font-bold text-rose-400 tabular-nums">
-                    {(() => {
-                      const inputNum = parseFloat(amount.replace(',', '.')) || 0;
-                      // Calcular a soma das despesas normais já efetuadas no mês com mesmo nanoName
-                      const txPeriod = date ? date.substring(0, 7) : '';
-                      const tempTx: Partial<Transaction> = {
-                        categoryId,
-                        description: description.trim(),
-                        date,
-                      };
-                      const nanoName = getMatchingNanoName(tempTx as Transaction, categories);
-                      const normalExpensesSum = transactions
-                        .filter(t => {
-                          if (t.type !== 'expense' || t.isDecreasing) return false;
-                          if (initialData && t.id === initialData.id) return false;
-                          const tPeriod = getTransactionBudgetPeriod(t, creditCards);
-                          if (tPeriod !== txPeriod) return false;
-                          const tNano = getMatchingNanoName(t, categories);
-                          return tNano === nanoName;
-                        })
-                        .reduce((sum, t) => sum + t.amount, 0);
-
-                      const calculatedRemaining = Math.max(0, Number((inputNum - normalExpensesSum).toFixed(2)));
-                      return formatCurrency(calculatedRemaining);
-                    })()}
-                  </span>
-                </div>
-              )}
-            </div>
-          )}
-
           {/* Conta Bancária com Dropdown Customizado */}
           <AccountSelectorDropdown
             accounts={accounts}
@@ -349,6 +292,9 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
             onSelectAccount={setAccountId}
             variant="rose"
           />
+
+          {/* Local com Autocomplete de locais anteriores */}
+          <LocationInputAutocomplete value={location} onChange={setLocation} />
 
           {/* Observação (Altura de 1 linha) */}
           <div className="flex items-center gap-2 border-b border-slate-800/80 pb-2">
@@ -360,6 +306,67 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
               onChange={e => setNotes(e.target.value)}
               className="w-full bg-transparent text-sm text-white placeholder:text-slate-500 focus:outline-none"
             />
+          </div>
+
+          {/* Opção Despesa Decrescente (Previsão) — Sempre visível e minimalista abaixo de Observação */}
+          <div className="flex flex-col gap-1.5 px-3 py-2 bg-slate-900/50 border border-slate-800/80 rounded-xl transition-all">
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="text-xs font-medium text-slate-300 flex items-center gap-1.5 truncate"
+                title={
+                  description.trim()
+                    ? `O valor acima é a reserva inicial e diminui automaticamente conforme novos lançamentos de "${description.trim()}" no mês.`
+                    : 'Reserva inicial que diminui automaticamente conforme novos lançamentos da mesma descrição no mês.'
+                }
+              >
+                <span className="text-rose-400">📉</span>
+                <span>Despesa Decrescente (Previsão)</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsDecreasing(!isDecreasing)}
+                className={`w-8 h-4.5 rounded-full transition-colors relative cursor-pointer shrink-0 ${
+                  isDecreasing ? 'bg-rose-500' : 'bg-slate-800'
+                }`}
+              >
+                <span
+                  className={`block w-3 h-3 rounded-full bg-white transition-transform ${
+                    isDecreasing ? 'translate-x-4' : 'translate-x-0.5'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {isDecreasing && (
+              <div className="flex items-center justify-between pt-1 border-t border-slate-800/70 text-[11px]">
+                <span className="text-slate-400">Restante no mês:</span>
+                <span className="font-semibold text-rose-400 tabular-nums">
+                  {(() => {
+                    const inputNum = parseFloat(amount.replace(',', '.')) || 0;
+                    const txPeriod = date ? date.substring(0, 7) : '';
+                    const tempTx: Partial<Transaction> = {
+                      categoryId,
+                      description: description.trim(),
+                      date,
+                    };
+                    const nanoName = getMatchingNanoName(tempTx as Transaction, categories);
+                    const normalExpensesSum = transactions
+                      .filter(t => {
+                        if (t.type !== 'expense' || t.isDecreasing) return false;
+                        if (initialData && t.id === initialData.id) return false;
+                        const tPeriod = getTransactionBudgetPeriod(t, creditCards);
+                        if (tPeriod !== txPeriod) return false;
+                        const tNano = getMatchingNanoName(t, categories);
+                        return tNano === nanoName;
+                      })
+                      .reduce((sum, t) => sum + t.amount, 0);
+
+                    const calculatedRemaining = Math.max(0, Number((inputNum - normalExpensesSum).toFixed(2)));
+                    return formatCurrency(calculatedRemaining);
+                  })()}
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Botão de Alternância Mais Detalhes */}

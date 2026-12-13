@@ -1,5 +1,5 @@
 // Poupix PRO - Service Worker (gerado automaticamente em build)
-const CACHE_NAME = 'poupix-pro-mxm4rdr9';
+const CACHE_NAME = 'poupix-pro-mxmadq7j';
 
 const PRECACHE_ASSETS = [
   '/manifest.json',

@@ -11,6 +11,7 @@ import { TagsChipSelector } from './TagsChipSelector';
 import { DescriptionInputAutocomplete, SuggestionItem } from './DescriptionInputAutocomplete';
 import { CategorySelectorDropdown } from './CategorySelectorDropdown';
 import { CreditCardSelectorDropdown } from './CreditCardSelectorDropdown';
+import { LocationInputAutocomplete } from './LocationInputAutocomplete';
 import { FileText, Heart, Receipt, ChevronDown, Pin, RefreshCw, Trash2 } from 'lucide-react';
 
 interface CreditCardExpenseFormProps {
@@ -52,6 +53,7 @@ export const CreditCardExpenseForm: React.FC<CreditCardExpenseFormProps> = ({
   const [showMoreDetails, setShowMoreDetails] = useState(false);
   const [tags, setTags] = useState<string[]>(initialData?.tags || []);
   const [notes, setNotes] = useState(initialData?.notes || '');
+  const [location, setLocation] = useState(initialData?.location || '');
   const [isRecurring, setIsRecurring] = useState(initialData?.isRecurring ?? false);
   const [isInstallment, setIsInstallment] = useState(!!initialData?.installmentTotal);
   const [installmentTotal, setInstallmentTotal] = useState(initialData?.installmentTotal || 2);
@@ -70,6 +72,7 @@ export const CreditCardExpenseForm: React.FC<CreditCardExpenseFormProps> = ({
       setIsFixedCost(Boolean(initialData.isFixedCost));
       setTags(initialData.tags || []);
       setNotes(initialData.notes || '');
+      setLocation(initialData.location || '');
       setIsRecurring(Boolean(initialData.isRecurring));
       setIsInstallment(Boolean(initialData.installmentTotal));
       setInstallmentTotal(initialData.installmentTotal || 2);
@@ -184,6 +187,7 @@ export const CreditCardExpenseForm: React.FC<CreditCardExpenseFormProps> = ({
         invoiceDate: invoiceDate || invoiceOptions[0]?.value,
         tags: tags.length > 0 ? tags : undefined,
         notes: notes.trim() || undefined,
+        location: location.trim() || undefined,
         isRecurring,
         recurringPeriod: isRecurring ? 'monthly' : undefined,
         installmentTotal: isInstallment ? Number(installmentTotal) : undefined,
@@ -269,6 +273,9 @@ export const CreditCardExpenseForm: React.FC<CreditCardExpenseFormProps> = ({
             onSelectCard={setCreditCardId}
             showError={showValidation && !creditCardId}
           />
+
+          {/* Local com Autocomplete de locais anteriores */}
+          <LocationInputAutocomplete value={location} onChange={setLocation} />
 
           {/* Seletor de Fatura / Vencimento */}
           <div className="space-y-1 border-b border-slate-800/80 pb-2">

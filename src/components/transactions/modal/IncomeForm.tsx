@@ -10,6 +10,7 @@ import { TagsChipSelector } from './TagsChipSelector';
 import { DescriptionInputAutocomplete, SuggestionItem } from './DescriptionInputAutocomplete';
 import { CategorySelectorDropdown } from './CategorySelectorDropdown';
 import { AccountSelectorDropdown } from './AccountSelectorDropdown';
+import { LocationInputAutocomplete } from './LocationInputAutocomplete';
 import { FileText, Heart, ChevronDown, Pin, RefreshCw, Check, Trash2, Paperclip, Image as ImageIcon, X } from 'lucide-react';
 
 interface IncomeFormProps {
@@ -53,6 +54,7 @@ export const IncomeForm: React.FC<IncomeFormProps> = ({
   const [showMoreDetails, setShowMoreDetails] = useState(false);
   const [tags, setTags] = useState<string[]>(initialData?.tags || []);
   const [notes, setNotes] = useState(initialData?.notes || '');
+  const [location, setLocation] = useState(initialData?.location || '');
   const [isRecurring, setIsRecurring] = useState(initialData?.isRecurring ?? false);
   const [isRepeat, setIsRepeat] = useState(!!initialData?.installmentTotal);
   const [repeatCount, setRepeatCount] = useState(initialData?.installmentTotal || 2);
@@ -73,6 +75,7 @@ export const IncomeForm: React.FC<IncomeFormProps> = ({
       setAttachmentUrl(initialData.attachmentUrl || null);
       setTags(initialData.tags || []);
       setNotes(initialData.notes || '');
+      setLocation(initialData.location || '');
       setIsRecurring(Boolean(initialData.isRecurring));
       setIsRepeat(Boolean(initialData.installmentTotal));
       setRepeatCount(initialData.installmentTotal || 2);
@@ -114,6 +117,7 @@ export const IncomeForm: React.FC<IncomeFormProps> = ({
         attachmentUrl: attachmentUrl || undefined,
         tags: tags.length > 0 ? tags : undefined,
         notes: notes.trim() || undefined,
+        location: location.trim() || undefined,
         isRecurring,
         recurringPeriod: isRecurring ? 'monthly' : undefined,
         installmentTotal: isRepeat ? Number(repeatCount) : undefined,
@@ -124,6 +128,7 @@ export const IncomeForm: React.FC<IncomeFormProps> = ({
     if (createAnother) {
       setAmount('');
       setDescription('');
+      setLocation('');
       setShowValidation(false);
     }
   };
@@ -255,6 +260,9 @@ export const IncomeForm: React.FC<IncomeFormProps> = ({
             onSelectAccount={setAccountId}
             variant="emerald"
           />
+
+          {/* Local com Autocomplete de locais anteriores */}
+          <LocationInputAutocomplete value={location} onChange={setLocation} />
 
           {/* Observação (Altura de 1 linha) */}
           <div className="flex items-center gap-2 border-b border-slate-800/80 pb-2">

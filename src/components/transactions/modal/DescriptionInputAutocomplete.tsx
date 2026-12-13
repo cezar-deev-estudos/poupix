@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useFinance } from '@/context/FinanceContext';
 import { NanoCategory } from '@/types/finance';
-import { FileText, Heart, ChevronDown } from 'lucide-react';
+import { FileText, ChevronDown } from 'lucide-react';
 import { DateVariant } from './QuickDateSelector';
 
 export interface SuggestionItem {
@@ -29,8 +29,8 @@ interface DescriptionInputAutocompleteProps {
   onChange: (value: string) => void;
   onSelectSuggestion: (suggestion: SuggestionItem) => void;
   type?: 'expense' | 'income' | 'creditCard' | 'transfer';
-  isFavorite: boolean;
-  onToggleFavorite: () => void;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
   variant?: DateVariant;
   placeholder?: string;
   nanoCategories?: NanoCategory[];
@@ -278,17 +278,6 @@ export const DescriptionInputAutocomplete: React.FC<DescriptionInputAutocomplete
           <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${isNanoOpen ? 'rotate-180' : ''}`} />
         </button>
 
-        {/* Botão Favorito */}
-        <button
-          type="button"
-          onClick={onToggleFavorite}
-          className={`p-1 transition-colors cursor-pointer ${
-            isFavorite ? getFavoriteColor() : 'text-slate-600 hover:text-slate-400'
-          }`}
-          title="Marcar como favorita"
-        >
-          <Heart className={`w-4 h-4 ${isFavorite ? 'fill-current' : ''}`} />
-        </button>
       </div>
 
       {/* Dropdown ao clicar na seta — lista TODAS as nanos */}

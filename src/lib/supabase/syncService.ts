@@ -285,6 +285,7 @@ export const syncAllToSupabase = async (data: {
           attachment_url: tx.attachmentUrl || null,
           tags: tx.tags || [],
           notes: tx.notes || null,
+          location: tx.location || null,
           created_at: tx.createdAt || new Date().toISOString(),
         }
       })
@@ -503,6 +504,7 @@ export const fetchAllFromSupabase = async (userId: string) => {
       attachmentUrl: t.attachment_url || undefined,
       tags: t.tags || [],
       notes: t.notes || undefined,
+      location: t.location || undefined,
       createdAt: t.created_at,
     }))
 
@@ -650,6 +652,7 @@ export const upsertTransactionsDirectlyToSupabase = async (
         attachment_url: tx.attachmentUrl || null,
         tags: tx.tags || [],
         notes: tx.notes || null,
+        location: tx.location || null,
         created_at: tx.createdAt || new Date().toISOString(),
       }
     })
