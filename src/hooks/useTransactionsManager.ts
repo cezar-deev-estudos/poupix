@@ -16,6 +16,43 @@ export const getNextMonthDate = (baseDateStr: string, monthOffset: number): stri
   return `${targetYear}-${String(targetMonth).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 };
 
+// Helper para vincular automaticamente a categoria pai quando a descrição corresponde exatamente a uma nano-categoria
+export const resolveCategoryIdByNano = (
+  description: string | undefined,
+  currentCategoryId: string | undefined,
+  categories: Category[] = [],
+  type?: Transaction['type']
+): string => {
+  if (!categories.length) return currentCategoryId || '';
+
+  // Se já existe uma categoria válida selecionada (que existe na lista e não é vazia), mantém
+  const hasValidCategory = Boolean(
+    currentCategoryId && categories.some(c => isSameId(c.id, currentCategoryId))
+  );
+  if (hasValidCategory) {
+    return currentCategoryId as string;
+  }
+
+  const cleanDesc = (description || '')
+    .replace(/\s*\(\d+\/\d+\)\s*$/, '')
+    .trim()
+    .toLowerCase();
+
+  if (!cleanDesc) return currentCategoryId || '';
+
+  const matchingCategory = categories.find(cat => {
+    if (cat.isArchived) return false;
+    if (type && type !== 'transfer' && cat.type !== type && !(type === 'expense' && cat.type === 'investment')) {
+      return false;
+    }
+    return (cat.nanoCategories || []).some(
+      nano => nano.active !== false && nano.name.trim().toLowerCase() === cleanDesc
+    );
+  });
+
+  return matchingCategory ? matchingCategory.id : (currentCategoryId || '');
+};
+
 // Helper interno para calcular o impacto de uma transação no saldo de uma conta
 const getAccountDelta = (tx: Partial<Transaction>, targetAccId: string): number => {
   if (!tx.paid || tx.creditCardId) return 0;
@@ -40,7 +77,8 @@ export interface TransactionManagerActions {
   importTransactions: (
     newTxs: Omit<Transaction, 'id' | 'createdAt'>[],
     setTransactions: React.Dispatch<React.SetStateAction<Transaction[]>>,
-    setAccounts: React.Dispatch<React.SetStateAction<Account[]>>
+    setAccounts: React.Dispatch<React.SetStateAction<Account[]>>,
+    categories?: Category[]
   ) => void;
   updateTransaction: (
     id: string,
@@ -78,6 +116,12 @@ export interface TransactionManagerActions {
 
 export const transactionManager: TransactionManagerActions = {
   addTransaction: (tx, setTransactions, setAccounts, creditCards = [], categories = [], userId) => {
+    // Auto-vincular categoria pai se a descrição corresponder exatamente a uma nano-categoria e a categoria estiver vazia/inválida
+    const resolvedCategoryId = resolveCategoryIdByNano(tx.description, tx.categoryId, categories, tx.type);
+    if (resolvedCategoryId && resolvedCategoryId !== tx.categoryId) {
+      tx = { ...tx, categoryId: resolvedCategoryId };
+    }
+
     // Blindagem: toda transação que não seja de cartão de crédito deve obrigatoriamente possuir uma conta vinculada
     if (!tx.creditCardId && !tx.accountId) {
       setAccounts(accs => {
@@ -226,9 +270,10 @@ export const transactionManager: TransactionManagerActions = {
     }
   },
 
-  importTransactions: (newTxs, setTransactions, setAccounts) => {
+  importTransactions: (newTxs, setTransactions, setAccounts, categories = []) => {
     const formatted: Transaction[] = newTxs.map((tx, idx) => ({
       ...tx,
+      categoryId: resolveCategoryIdByNano(tx.description, tx.categoryId, categories, tx.type),
       id: 'tx-imp-' + Date.now() + '-' + idx,
       createdAt: new Date().toISOString(),
     }));
@@ -254,6 +299,18 @@ export const transactionManager: TransactionManagerActions = {
   },
 
   updateTransaction: (id, updated, mode, transactions, setTransactions, setAccounts, creditCards, categories, userId) => {
+    // Auto-vincular categoria pai se na edição a categoria ficou vazia/inválida mas a descrição corresponde a uma nano-categoria
+    if (categories && categories.length > 0 && (updated.description !== undefined || updated.categoryId !== undefined)) {
+      const targetTx = transactions.find(t => t.id === id);
+      const effectiveDesc = updated.description !== undefined ? updated.description : targetTx?.description;
+      const effectiveCatId = updated.categoryId !== undefined ? updated.categoryId : targetTx?.categoryId;
+      const effectiveType = updated.type || targetTx?.type;
+      const resolvedCatId = resolveCategoryIdByNano(effectiveDesc, effectiveCatId, categories, effectiveType);
+      if (resolvedCatId && resolvedCatId !== effectiveCatId) {
+        updated = { ...updated, categoryId: resolvedCatId };
+      }
+    }
+
     // Se for uma despesa decrescente sendo editada, calcular o valor restante com base no novo initialAmount
     if (updated.isDecreasing) {
       const targetTx = transactions.find(t => t.id === id);

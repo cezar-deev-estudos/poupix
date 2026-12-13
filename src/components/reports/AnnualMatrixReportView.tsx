@@ -288,10 +288,10 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
     const catMonthTotals: Record<string, number[]> = {};
     // nanoMonthTotals[subcategoryId][nanoKey] = [m0, m1, ..., m11]
     const nanoMonthTotals: Record<string, Record<string, number[]>> = {};
-    const catMonthPaidStatus: Record<string, { count: number; unpaid: number; forecast: number }[]> = {};
-    const nanoMonthPaidStatus: Record<string, Record<string, { count: number; unpaid: number; forecast: number }[]>> = {};
+    const catMonthPaidStatus: Record<string, { count: number; unpaid: number; forecast: number; forecastAmount: number }[]> = {};
+    const nanoMonthPaidStatus: Record<string, Record<string, { count: number; unpaid: number; forecast: number; forecastAmount: number }[]>> = {};
 
-    const createEmptyPaidStatus = () => Array.from({ length: 12 }, () => ({ count: 0, unpaid: 0, forecast: 0 }));
+    const createEmptyPaidStatus = () => Array.from({ length: 12 }, () => ({ count: 0, unpaid: 0, forecast: 0, forecastAmount: 0 }));
 
     activeCategories.forEach(c => {
       catMonthTotals[c.id] = Array(12).fill(0);
@@ -382,6 +382,7 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
             }
             if (tx.isDecreasing) {
               nanoMonthPaidStatus[subId][resolvedNanoKey][txMonth].forecast += 1;
+              nanoMonthPaidStatus[subId][resolvedNanoKey][txMonth].forecastAmount += tx.amount;
             }
           }
         }
@@ -678,7 +679,8 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
     monthIdx?: number,
     targetPerc?: number,
     isFullyPaid?: boolean,
-    hasForecast?: boolean
+    hasForecast?: boolean,
+    forecastRemaining?: number
   ) => {
     // Formatação do valor principal
     const formatValue = (val: number) => {
@@ -780,10 +782,21 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
         }
       }
 
+      const forecastPrefix =
+        level === 'nano' && type === 'expense' && hasForecast && currentVal > 0 && forecastRemaining && forecastRemaining > 0 ? (
+          <span
+            className="text-[9px] text-amber-300/45 mr-1 font-normal"
+            title={`Restante previsto: ${formatCurrency(forecastRemaining)}`}
+          >
+            ({forecastRemaining.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+          </span>
+        ) : null;
+
       if (monthPercBadge) {
         return (
           <div className="flex flex-col items-end leading-tight py-0.5 whitespace-nowrap">
             <span className={`tabular-nums ${textClass}`}>
+              {forecastPrefix}
               {formatted === '-' ? <span className="text-slate-600 font-normal">-</span> : formatted}
             </span>
             {monthPercBadge}
@@ -793,6 +806,7 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
 
       return (
         <span className={`text-right tabular-nums whitespace-nowrap ${textClass}`}>
+          {forecastPrefix}
           {formatted === '-' ? <span className="text-slate-600 font-normal">-</span> : formatted}
         </span>
       );
@@ -2034,7 +2048,19 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                           )}
                                           title={val > 0 ? `Ver lançamentos de ${nano.name} em ${MONTH_SHORT_NAMES[m]}` : undefined}
                                         >
-                                          {renderCellWithDiff(val, baseNano?.monthly[m], 'expense', 'nano', undefined, undefined, isNanoMonthFullyPaid, isNanoMonthForecast)}
+                                          {renderCellWithDiff(
+                                            val,
+                                            baseNano?.monthly[m],
+                                            'expense',
+                                            'nano',
+                                            undefined,
+                                            undefined,
+                                            isNanoMonthFullyPaid,
+                                            isNanoMonthForecast,
+                                            (reportYear < new Date().getFullYear() || (reportYear === new Date().getFullYear() && m <= new Date().getMonth()))
+                                              ? nanoMonthStatus?.forecastAmount
+                                              : undefined
+                                          )}
                                         </td>
                                       );
                                     })}
@@ -2045,7 +2071,21 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                       }`}
                                       title={nanoAnnual > 0 ? `Ver lançamentos anuais de ${nano.name}` : undefined}
                                     >
-                                      {renderCellWithDiff(nanoAnnual, baseNano?.total, 'expense', 'nano', undefined, undefined, isNanoAnnualFullyPaid, isNanoAnnualForecast)}
+                                      {renderCellWithDiff(
+                                        nanoAnnual,
+                                        baseNano?.total,
+                                        'expense',
+                                        'nano',
+                                        undefined,
+                                        undefined,
+                                        isNanoAnnualFullyPaid,
+                                        isNanoAnnualForecast,
+                                        reportYear < new Date().getFullYear()
+                                          ? nanoPaidArr?.reduce((sum, s) => sum + s.forecastAmount, 0)
+                                          : reportYear === new Date().getFullYear()
+                                          ? nanoPaidArr?.slice(0, new Date().getMonth() + 1).reduce((sum, s) => sum + s.forecastAmount, 0)
+                                          : undefined
+                                      )}
                                     </td>
                                   </tr>
                                 );

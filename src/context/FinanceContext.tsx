@@ -930,7 +930,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
           }
         },
         importTransactions: txs => {
-          transactionManager.importTransactions(txs, setTransactions, setAccounts);
+          transactionManager.importTransactions(txs, setTransactions, setAccounts, categories);
           notifyDirectMutation();
         },
         updateTransaction: (id, up, mode = 'single') => {
@@ -1262,7 +1262,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
                       notes: `Importado via Open Finance (${p.institutionName})`,
                       tags: ['open-finance', 'pluggy'],
                     }));
-                    transactionManager.importTransactions(toImport, setTransactions, setAccounts);
+                    transactionManager.importTransactions(toImport, setTransactions, setAccounts, categories);
                   }
                 }
 
@@ -1317,7 +1317,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
               });
             } else {
               const simTxs = simulateOpenFinanceSyncTransactions(conn.institutionName, targetAcc?.id);
-              transactionManager.importTransactions(simTxs, setTransactions, setAccounts);
+              transactionManager.importTransactions(simTxs, setTransactions, setAccounts, categories);
             }
 
             if (settings.syncBalance && targetAcc) {
@@ -1392,7 +1392,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
             tags: ['open-finance', 'conciliado'],
           }));
 
-          transactionManager.importTransactions(txsToImport, setTransactions, setAccounts);
+          transactionManager.importTransactions(txsToImport, setTransactions, setAccounts, categories);
           setPendingBankTransactions([]);
         },
         disconnectBank: id => setOpenFinanceConnections(prev => prev.filter(c => c.id !== id)),

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Category, NanoCategory, Transaction } from '@/types/finance';
 import { findBestMatchingNano, getMatchingNanoName } from '@/lib/decreasingExpenses';
+import { resolveCategoryIdByNano } from '@/hooks/useTransactionsManager';
 
 const uberNanos: NanoCategory[] = [
   { id: 'n-uber', name: 'Uber', budgetLimit: 150 },
@@ -77,5 +78,34 @@ describe('findBestMatchingNano & getMatchingNanoName - Specificity Priority', ()
   it('returns null when no nano matches', () => {
     const tx = makeTx('RPG');
     expect(findBestMatchingNano(tx, uberNanos)).toBeNull();
+  });
+
+  it('auto-links parent subcategory when categoryId is empty and description matches a nano-category', () => {
+    const categories: Category[] = [
+      {
+        id: 'cat-supermercado',
+        name: 'Supemercados',
+        type: 'expense',
+        icon: 'ShoppingCart',
+        color: '#f97316',
+        nanoCategories: [
+          { id: 'n-carrefour', name: 'Cartão Carrefour' },
+        ],
+      },
+      {
+        id: 'cat-almoco',
+        name: 'Lanche/Almoço',
+        type: 'expense',
+        icon: 'Utensils',
+        color: '#f97316',
+        nanoCategories: [
+          { id: 'n-almoco-fora', name: 'Almoço - Fora' },
+        ],
+      },
+    ];
+
+    expect(resolveCategoryIdByNano('Cartão Carrefour', '', categories, 'expense')).toBe('cat-supermercado');
+    expect(resolveCategoryIdByNano('Almoço - Fora (1/3)', 'cat-inexistente', categories, 'expense')).toBe('cat-almoco');
+    expect(resolveCategoryIdByNano('Almoço - Fora', 'cat-supermercado', categories, 'expense')).toBe('cat-supermercado');
   });
 });

@@ -269,10 +269,10 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
     const monthlyInvestmentPending: number[] = Array(12).fill(0);
     const catMonthTotals: Record<string, number[]> = {};
     const nanoMonthTotals: Record<string, Record<string, number[]>> = {};
-    const catMonthPaidStatus: Record<string, { count: number; unpaid: number; forecast: number }[]> = {};
-    const nanoMonthPaidStatus: Record<string, Record<string, { count: number; unpaid: number; forecast: number }[]>> = {};
+    const catMonthPaidStatus: Record<string, { count: number; unpaid: number; forecast: number; forecastAmount: number }[]> = {};
+    const nanoMonthPaidStatus: Record<string, Record<string, { count: number; unpaid: number; forecast: number; forecastAmount: number }[]>> = {};
 
-    const createEmptyPaidStatus = () => Array.from({ length: 12 }, () => ({ count: 0, unpaid: 0, forecast: 0 }));
+    const createEmptyPaidStatus = () => Array.from({ length: 12 }, () => ({ count: 0, unpaid: 0, forecast: 0, forecastAmount: 0 }));
 
     activeCategories.forEach(c => {
       catMonthTotals[c.id] = Array(12).fill(0);
@@ -358,6 +358,7 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
             }
             if (tx.isDecreasing) {
               nanoMonthPaidStatus[subId][resolvedNanoKey][txMonth].forecast += 1;
+              nanoMonthPaidStatus[subId][resolvedNanoKey][txMonth].forecastAmount += tx.amount;
             }
           }
         }
@@ -980,7 +981,7 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
     monthlyValues: number[],
     totalAnnual: number,
     context?: { parentCategory?: { id: string; name: string; color?: string; icon?: string }; subcategory?: { id: string; name: string; color?: string; icon?: string }; nanoName?: string },
-    paidOptions?: { type: 'income' | 'expense' | 'investment'; paidArr?: { count: number; unpaid: number; forecast?: number }[]; level: 'subcategory' | 'nano' }
+    paidOptions?: { type: 'income' | 'expense' | 'investment'; paidArr?: { count: number; unpaid: number; forecast?: number; forecastAmount?: number }[]; level: 'subcategory' | 'nano' }
   ) => {
     return (
       <div className="grid grid-cols-4 gap-1 p-2 bg-slate-950/80 rounded-xl border border-slate-800/80 mt-1.5 animate-fadeIn">
@@ -1023,6 +1024,15 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
             >
               <span className="text-[9px] text-slate-400 font-semibold">{mName}</span>
               <span className={`text-[10px] tabular-nums font-bold ${valColorClass}`}>
+                {isMonthForecast &&
+                  paidOptions?.type === 'expense' &&
+                  paidOptions.level === 'nano' &&
+                  (st?.forecastAmount || 0) > 0 &&
+                  (reportYear < new Date().getFullYear() || (reportYear === new Date().getFullYear() && mIdx <= new Date().getMonth())) && (
+                  <span className="text-[8.5px] text-amber-300/45 mr-0.5 font-normal">
+                    ({(st?.forecastAmount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                  </span>
+                )}
                 {val > 0 ? formatCurrency(val) : '-'}
               </span>
             </div>
