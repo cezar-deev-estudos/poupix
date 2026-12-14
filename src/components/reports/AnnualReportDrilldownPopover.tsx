@@ -316,14 +316,14 @@ export const AnnualReportDrilldownPopover: React.FC<AnnualReportDrilldownPopover
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-1.5 mt-0.5 text-[9.5px] text-slate-400">
+                    <div className="flex items-center gap-1.5 mt-0.5 text-[9.5px] text-slate-400 min-w-0">
                       {card ? (
-                        <span className="flex items-center gap-0.5 text-purple-300">
+                        <span className="flex items-center gap-0.5 text-purple-300 shrink-0">
                           <CardIcon className="w-2.5 h-2.5 text-purple-400" />
                           <span className="truncate max-w-[100px]">{card.name}</span>
                         </span>
                       ) : acc ? (
-                        <span className="flex items-center gap-0.5 text-sky-300">
+                        <span className="flex items-center gap-0.5 text-sky-300 shrink-0">
                           <Wallet className="w-2.5 h-2.5 text-sky-400" />
                           <span className="truncate max-w-[100px]">{acc.name}</span>
                         </span>
@@ -331,20 +331,29 @@ export const AnnualReportDrilldownPopover: React.FC<AnnualReportDrilldownPopover
 
                       {tx.isDecreasing && (
                         <span
-                          className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/35 text-[9.5px] font-semibold"
+                          className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/35 text-[9.5px] font-semibold shrink-0"
                           title="Despesa Decrescente (Previsão)"
                         >
                           Previsão
                         </span>
                       )}
 
+                      {tx.notes?.trim() && (
+                        <span
+                          className="text-slate-400/90 truncate min-w-0"
+                          title={tx.notes}
+                        >
+                          • {tx.notes}
+                        </span>
+                      )}
+
                       {tx.paid ? (
-                        <span className="flex items-center gap-0.5 text-emerald-400 ml-auto">
+                        <span className="flex items-center gap-0.5 text-emerald-400 ml-auto shrink-0">
                           <CheckCircle2 className="w-2.5 h-2.5" />
                           <span>Pago</span>
                         </span>
                       ) : (
-                        <span className="flex items-center gap-0.5 text-amber-400 ml-auto">
+                        <span className="flex items-center gap-0.5 text-amber-400 ml-auto shrink-0">
                           <Clock className="w-2.5 h-2.5" />
                           <span>Pendente</span>
                         </span>

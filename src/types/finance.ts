@@ -56,6 +56,7 @@ export interface Category {
   isDefault?: boolean;
   isArchived?: boolean;
   autoSumSubcategories?: boolean; // Se verdadeiro, calcula automaticamente o teto somando as subcategorias filhas
+  sortOrder?: number; // Ordem manual de exibição nos relatórios
 }
 
 /**

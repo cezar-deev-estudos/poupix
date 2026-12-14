@@ -214,19 +214,10 @@ export const SubcategoryNanoGroupList: React.FC<SubcategoryNanoGroupListProps> =
   const nanoGroups = nanos.map(nano => {
     const matched = matchedByNanoId.get(nano.id) || [];
 
-    // Se o grupo possuir despesa decrescente prevista, o valor total do grupo
-    // representa a reserva inicial definida (ou o total consumido caso os gastos reais ultrapassem o teto previsto)
-    const decTx = matched.find(t => t.isDecreasing);
-    let totalSpent = 0;
-    if (decTx) {
-      const baseInitial = decTx.initialAmount !== undefined ? decTx.initialAmount : decTx.amount;
-      const normalExpensesSum = matched
-        .filter(t => !t.isDecreasing)
-        .reduce((sum, t) => sum + t.amount, 0);
-      totalSpent = Math.max(baseInitial, normalExpensesSum);
-    } else {
-      totalSpent = matched.reduce((sum, t) => sum + t.amount, 0);
-    }
+    // Soma apenas o valor efetivamente gasto na nano-categoria, desconsiderando o saldo restante de despesas decrescentes previstas
+    const totalSpent = matched
+      .filter(t => !(t.isDecreasing && !t.paid))
+      .reduce((sum, t) => sum + t.amount, 0);
     const budget = nano.budgetLimit || 0;
     const percent = budget > 0 ? (totalSpent / budget) * 100 : 0;
     const isOver = budget > 0 && totalSpent > budget;

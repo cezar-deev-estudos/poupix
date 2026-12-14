@@ -1077,7 +1077,7 @@ export const BudgetsView: React.FC = () => {
                             return a.name.localeCompare(b.name);
                           }).map(sub => {
                             const subSpent = filteredTransactions
-                              .filter(t => !t.ignoreInTotals && !/^Pagamento de Fatura\s*-\s*/i.test(t.description) && t.categoryId === sub.id && t.type === 'expense')
+                              .filter(t => !t.ignoreInTotals && !/^Pagamento de Fatura\s*-\s*/i.test(t.description) && t.categoryId === sub.id && t.type === 'expense' && !(t.isDecreasing && !t.paid))
                               .reduce((sum, t) => sum + t.amount, 0);
                             const subBudgetInfo = getCategoryBudgetForPeriod(sub, selectedYear, selectedMonth);
                             const subBudget = subBudgetInfo.amount;

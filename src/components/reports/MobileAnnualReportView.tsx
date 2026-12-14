@@ -501,7 +501,14 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
       return activeBaseline.matrixSnapshot.incomeCategories;
     }
     return [...parentIncomeCategories]
-      .sort((a, b) => getParentCategoryAnnualTotal(b) - getParentCategoryAnnualTotal(a))
+      .sort((a, b) => {
+        const hasA = typeof a.sortOrder === 'number';
+        const hasB = typeof b.sortOrder === 'number';
+        if (hasA && hasB && a.sortOrder !== b.sortOrder) return (a.sortOrder as number) - (b.sortOrder as number);
+        if (hasA && !hasB) return -1;
+        if (!hasA && hasB) return 1;
+        return getParentCategoryAnnualTotal(b) - getParentCategoryAnnualTotal(a);
+      })
       .map(cat => ({
         id: cat.id,
         name: cat.name,
@@ -539,7 +546,14 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
       return activeBaseline.matrixSnapshot.expenseCategories;
     }
     return [...parentExpenseCategories]
-      .sort((a, b) => getParentCategoryAnnualTotal(b) - getParentCategoryAnnualTotal(a))
+      .sort((a, b) => {
+        const hasA = typeof a.sortOrder === 'number';
+        const hasB = typeof b.sortOrder === 'number';
+        if (hasA && hasB && a.sortOrder !== b.sortOrder) return (a.sortOrder as number) - (b.sortOrder as number);
+        if (hasA && !hasB) return -1;
+        if (!hasA && hasB) return 1;
+        return getParentCategoryAnnualTotal(b) - getParentCategoryAnnualTotal(a);
+      })
       .map(cat => ({
         id: cat.id,
         name: cat.name,
@@ -577,7 +591,14 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
       return activeBaseline.matrixSnapshot.investmentCategories;
     }
     return [...parentInvestmentCategories]
-      .sort((a, b) => getParentCategoryAnnualTotal(b) - getParentCategoryAnnualTotal(a))
+      .sort((a, b) => {
+        const hasA = typeof a.sortOrder === 'number';
+        const hasB = typeof b.sortOrder === 'number';
+        if (hasA && hasB && a.sortOrder !== b.sortOrder) return (a.sortOrder as number) - (b.sortOrder as number);
+        if (hasA && !hasB) return -1;
+        if (!hasA && hasB) return 1;
+        return getParentCategoryAnnualTotal(b) - getParentCategoryAnnualTotal(a);
+      })
       .map(cat => ({
         id: cat.id,
         name: cat.name,

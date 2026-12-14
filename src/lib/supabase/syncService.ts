@@ -129,6 +129,7 @@ export const syncAllToSupabase = async (data: {
           is_archived: cat.isArchived ?? false,
           auto_sum_subcategories: cat.autoSumSubcategories ?? false,
           nano_categories: cat.nanoCategories || [],
+          sort_order: typeof cat.sortOrder === 'number' ? cat.sortOrder : null,
         }
       })
       const { error: catErr } = await upsertCategoriesResilient(supabase, categoriesPayload)
@@ -468,6 +469,7 @@ export const fetchAllFromSupabase = async (userId: string) => {
       isArchived: cat.is_archived ?? false,
       autoSumSubcategories: cat.auto_sum_subcategories ?? false,
       nanoCategories: Array.isArray(cat.nano_categories) && cat.nano_categories.length > 0 ? cat.nano_categories : undefined,
+      sortOrder: cat.sort_order !== null && cat.sort_order !== undefined ? Number(cat.sort_order) : undefined,
     }))
 
     const tags: Tag[] = getResData(tagRes).map((t: any) => ({

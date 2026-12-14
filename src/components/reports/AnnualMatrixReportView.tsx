@@ -29,6 +29,9 @@ import {
   PiggyBank,
   Percent,
   Wallet,
+  GripVertical,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 
 const MONTH_SHORT_NAMES = [
@@ -42,7 +45,9 @@ interface AnnualMatrixReportViewProps {
 }
 
 export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ onBack, onEditTransaction }) => {
-  const { transactions, categories, creditCards, accounts, selectedMonth, selectedYear: currentYear, userId } = useFinance();
+  const { transactions, categories, creditCards, accounts, selectedMonth, selectedYear: currentYear, userId, updateCategory } = useFinance();
+  const [draggingCategory, setDraggingCategory] = useState<{ id: string; group: 'income' | 'expense' | 'investment' } | null>(null);
+  const [dragOverCategoryId, setDragOverCategoryId] = useState<string | null>(null);
   const [reportYear, setReportYear] = useState<number>(currentYear || new Date().getFullYear());
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
   const [expandedSubcategories, setExpandedSubcategories] = useState<Record<string, boolean>>({});
@@ -178,6 +183,47 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
 
   const toggleExpand = (catId: string) => {
     setExpandedCategories(prev => ({ ...prev, [catId]: !prev[catId] }));
+  };
+
+  // Reordenação manual de categorias principais (persistida em categories.sort_order no Supabase)
+  const persistCategoryOrder = (orderedIds: string[]) => {
+    orderedIds.forEach((id, idx) => {
+      const cat = categories.find(c => c.id === id);
+      if (cat && cat.sortOrder !== idx) {
+        updateCategory(id, { sortOrder: idx });
+      }
+    });
+  };
+
+  const handleMoveParentCategory = (
+    list: Array<{ id: string }>,
+    catId: string,
+    direction: 'up' | 'down'
+  ) => {
+    const ids = list.map(c => c.id);
+    const idx = ids.indexOf(catId);
+    if (idx === -1) return;
+    const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (targetIdx < 0 || targetIdx >= ids.length) return;
+    const nextIds = [...ids];
+    [nextIds[idx], nextIds[targetIdx]] = [nextIds[targetIdx], nextIds[idx]];
+    persistCategoryOrder(nextIds);
+  };
+
+  const handleDropParentCategory = (
+    list: Array<{ id: string }>,
+    sourceId: string,
+    targetId: string
+  ) => {
+    if (!sourceId || sourceId === targetId) return;
+    const ids = list.map(c => c.id);
+    const fromIdx = ids.indexOf(sourceId);
+    const toIdx = ids.indexOf(targetId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const nextIds = [...ids];
+    const [moved] = nextIds.splice(fromIdx, 1);
+    nextIds.splice(toIdx, 0, moved);
+    persistCategoryOrder(nextIds);
   };
 
   const toggleExpandSubcategory = (subId: string) => {
@@ -487,7 +533,14 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
     // Receitas (Ordenadas do maior para o menor valor)
     rows.push(['--- RECEITAS ---', ...Array(13).fill('')]);
     [...parentIncomeCategories]
-      .sort((a, b) => getParentCategoryAnnualTotal(b) - getParentCategoryAnnualTotal(a))
+      .sort((a, b) => {
+        const hasA = typeof a.sortOrder === 'number';
+        const hasB = typeof b.sortOrder === 'number';
+        if (hasA && hasB && a.sortOrder !== b.sortOrder) return (a.sortOrder as number) - (b.sortOrder as number);
+        if (hasA && !hasB) return -1;
+        if (!hasA && hasB) return 1;
+        return getParentCategoryAnnualTotal(b) - getParentCategoryAnnualTotal(a);
+      })
       .forEach(p => {
         const monthVals = MONTH_SHORT_NAMES.map((_, m) => getParentCategoryMonthTotal(p, m).toFixed(2).replace('.', ','));
         rows.push([`"${p.name}"`, ...monthVals, getParentCategoryAnnualTotal(p).toFixed(2).replace('.', ',')]);
@@ -911,7 +964,14 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
       return activeBaseline.matrixSnapshot.incomeCategories;
     }
     return [...parentIncomeCategories]
-      .sort((a, b) => getParentCategoryAnnualTotal(b) - getParentCategoryAnnualTotal(a))
+      .sort((a, b) => {
+        const hasA = typeof a.sortOrder === 'number';
+        const hasB = typeof b.sortOrder === 'number';
+        if (hasA && hasB && a.sortOrder !== b.sortOrder) return (a.sortOrder as number) - (b.sortOrder as number);
+        if (hasA && !hasB) return -1;
+        if (!hasA && hasB) return 1;
+        return getParentCategoryAnnualTotal(b) - getParentCategoryAnnualTotal(a);
+      })
       .map(cat => ({
         id: cat.id,
         name: cat.name,
@@ -951,7 +1011,14 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
       return activeBaseline.matrixSnapshot.expenseCategories;
     }
     return [...parentExpenseCategories]
-      .sort((a, b) => getParentCategoryAnnualTotal(b) - getParentCategoryAnnualTotal(a))
+      .sort((a, b) => {
+        const hasA = typeof a.sortOrder === 'number';
+        const hasB = typeof b.sortOrder === 'number';
+        if (hasA && hasB && a.sortOrder !== b.sortOrder) return (a.sortOrder as number) - (b.sortOrder as number);
+        if (hasA && !hasB) return -1;
+        if (!hasA && hasB) return 1;
+        return getParentCategoryAnnualTotal(b) - getParentCategoryAnnualTotal(a);
+      })
       .map(cat => ({
         id: cat.id,
         name: cat.name,
@@ -991,7 +1058,14 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
       return activeBaseline.matrixSnapshot.investmentCategories;
     }
     return [...parentInvestmentCategories]
-      .sort((a, b) => getParentCategoryAnnualTotal(b) - getParentCategoryAnnualTotal(a))
+      .sort((a, b) => {
+        const hasA = typeof a.sortOrder === 'number';
+        const hasB = typeof b.sortOrder === 'number';
+        if (hasA && hasB && a.sortOrder !== b.sortOrder) return (a.sortOrder as number) - (b.sortOrder as number);
+        if (hasA && !hasB) return -1;
+        if (!hasA && hasB) return 1;
+        return getParentCategoryAnnualTotal(b) - getParentCategoryAnnualTotal(a);
+      })
       .map(cat => ({
         id: cat.id,
         name: cat.name,
@@ -1659,31 +1733,93 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                   </tr>
 
                   {/* Categorias de Receita */}
-                  {!collapsedSections.income && displayIncomeCategories.map(cat => {
+                  {!collapsedSections.income && displayIncomeCategories.map((cat, catIdx) => {
                     const annualTot = cat.total;
                     const subs = cat.subcategories;
                     const isExpanded = Boolean(expandedCategories[cat.id]);
                     const baseCat = compareLookup?.catMap[cat.id];
+                    const canReorder = !activeBaseline && displayIncomeCategories.length > 1;
+                    const isDragOver = dragOverCategoryId === cat.id && draggingCategory?.group === 'income';
 
                     return (
                       <React.Fragment key={cat.id}>
-                        <tr className="hover:bg-slate-800/30 transition-colors">
-                          <td className="p-2.5 pl-5 sticky left-0 z-10 bg-slate-900/95 border-r border-slate-800 text-sm font-semibold text-white shadow-[2px_0_5px_rgba(0,0,0,0.5)]">
-                            <div className="flex items-center gap-2">
-                              {subs.length > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={() => toggleExpand(cat.id)}
-                                  className="p-0.5 text-slate-400 hover:text-white transition-colors cursor-pointer"
-                                >
-                                  {isExpanded ? (
-                                    <ChevronDown className="w-3.5 h-3.5 text-emerald-400" />
-                                  ) : (
-                                    <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                                  )}
-                                </button>
+                        <tr
+                          draggable={canReorder}
+                          onDragStart={() => canReorder && setDraggingCategory({ id: cat.id, group: 'income' })}
+                          onDragOver={(e) => {
+                            if (canReorder && draggingCategory?.group === 'income') {
+                              e.preventDefault();
+                              setDragOverCategoryId(cat.id);
+                            }
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            if (canReorder && draggingCategory?.group === 'income') {
+                              handleDropParentCategory(displayIncomeCategories, draggingCategory.id, cat.id);
+                            }
+                            setDraggingCategory(null);
+                            setDragOverCategoryId(null);
+                          }}
+                          onDragEnd={() => {
+                            setDraggingCategory(null);
+                            setDragOverCategoryId(null);
+                          }}
+                          className={`hover:bg-slate-800/30 transition-colors group ${isDragOver ? 'border-t-2 border-t-emerald-400' : ''}`}
+                        >
+                          <td className="p-2.5 pl-3 sticky left-0 z-10 bg-slate-900/95 border-r border-slate-800 text-sm font-semibold text-white shadow-[2px_0_5px_rgba(0,0,0,0.5)]">
+                            <div className="flex items-center justify-between gap-1">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                {canReorder && (
+                                  <span
+                                    className="text-slate-600 group-hover:text-slate-400 cursor-grab active:cursor-grabbing shrink-0 transition-colors"
+                                    title="Arraste para reordenar"
+                                  >
+                                    <GripVertical className="w-3.5 h-3.5" />
+                                  </span>
+                                )}
+                                {subs.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleExpand(cat.id)}
+                                    className="p-0.5 text-slate-400 hover:text-white transition-colors cursor-pointer"
+                                  >
+                                    {isExpanded ? (
+                                      <ChevronDown className="w-3.5 h-3.5 text-emerald-400" />
+                                    ) : (
+                                      <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                                    )}
+                                  </button>
+                                )}
+                                <span className="truncate">{cat.name}</span>
+                              </div>
+                              {canReorder && (
+                                <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                                  <button
+                                    type="button"
+                                    disabled={catIdx === 0}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleMoveParentCategory(displayIncomeCategories, cat.id, 'up');
+                                    }}
+                                    className="p-0.5 rounded text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-25 cursor-pointer disabled:cursor-default"
+                                    title="Mover para cima"
+                                  >
+                                    <ArrowUp className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={catIdx === displayIncomeCategories.length - 1}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleMoveParentCategory(displayIncomeCategories, cat.id, 'down');
+                                    }}
+                                    className="p-0.5 rounded text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-25 cursor-pointer disabled:cursor-default"
+                                    title="Mover para baixo"
+                                  >
+                                    <ArrowDown className="w-3 h-3" />
+                                  </button>
+                                </div>
                               )}
-                              <span className="truncate">{cat.name}</span>
                             </div>
                           </td>
                           {MONTH_SHORT_NAMES.map((_, m) => {
@@ -1882,18 +2018,50 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                   </tr>
 
                   {/* Categorias de Despesas */}
-                  {!collapsedSections.expense && displayExpenseCategories.map(cat => {
+                  {!collapsedSections.expense && displayExpenseCategories.map((cat, catIdx) => {
                     const annualTot = cat.total;
                     const subs = cat.subcategories;
                     const isExpanded = Boolean(expandedCategories[cat.id]);
                     const baseCat = compareLookup?.catMap[cat.id];
+                    const canReorder = !activeBaseline && displayExpenseCategories.length > 1;
+                    const isDragOver = dragOverCategoryId === cat.id && draggingCategory?.group === 'expense';
 
                     return (
                       <React.Fragment key={cat.id}>
-                        <tr className="hover:bg-slate-800/30 transition-colors">
-                          <td className="p-2.5 pl-5 sticky left-0 z-10 bg-slate-900/95 border-r border-slate-800 text-sm font-semibold text-white shadow-[2px_0_5px_rgba(0,0,0,0.5)]">
+                        <tr
+                          draggable={canReorder}
+                          onDragStart={() => canReorder && setDraggingCategory({ id: cat.id, group: 'expense' })}
+                          onDragOver={(e) => {
+                            if (canReorder && draggingCategory?.group === 'expense') {
+                              e.preventDefault();
+                              setDragOverCategoryId(cat.id);
+                            }
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            if (canReorder && draggingCategory?.group === 'expense') {
+                              handleDropParentCategory(displayExpenseCategories, draggingCategory.id, cat.id);
+                            }
+                            setDraggingCategory(null);
+                            setDragOverCategoryId(null);
+                          }}
+                          onDragEnd={() => {
+                            setDraggingCategory(null);
+                            setDragOverCategoryId(null);
+                          }}
+                          className={`hover:bg-slate-800/30 transition-colors group ${isDragOver ? 'border-t-2 border-t-rose-400' : ''}`}
+                        >
+                          <td className="p-2.5 pl-3 sticky left-0 z-10 bg-slate-900/95 border-r border-slate-800 text-sm font-semibold text-white shadow-[2px_0_5px_rgba(0,0,0,0.5)]">
                             <div className="flex items-center justify-between gap-1">
-                              <div className="flex items-center gap-2 min-w-0">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                {canReorder && (
+                                  <span
+                                    className="text-slate-600 group-hover:text-slate-400 cursor-grab active:cursor-grabbing shrink-0 transition-colors"
+                                    title="Arraste para reordenar"
+                                  >
+                                    <GripVertical className="w-3.5 h-3.5" />
+                                  </span>
+                                )}
                                 {subs.length > 0 && (
                                   <button
                                     type="button"
@@ -1909,13 +2077,43 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                                 )}
                                 <span className="truncate">{cat.name}</span>
                               </div>
-                              {cat.targetRevenuePercentage ? (
-                                <span className="inline-flex items-center justify-center w-11 text-[10.5px] font-bold text-sky-300 bg-sky-950/60 border border-sky-500/40 py-0.5 rounded shrink-0 shadow-sm tabular-nums" title={`Meta de ${cat.targetRevenuePercentage}% da receita mensal`}>
-                                  {cat.targetRevenuePercentage}%
-                                </span>
-                              ) : (
-                                <span className="text-[10px] text-slate-600 shrink-0 font-normal mr-1">-</span>
-                              )}
+                              <div className="flex items-center gap-1 shrink-0">
+                                {canReorder && (
+                                  <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <button
+                                      type="button"
+                                      disabled={catIdx === 0}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleMoveParentCategory(displayExpenseCategories, cat.id, 'up');
+                                      }}
+                                      className="p-0.5 rounded text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-25 cursor-pointer disabled:cursor-default"
+                                      title="Mover para cima"
+                                    >
+                                      <ArrowUp className="w-3 h-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={catIdx === displayExpenseCategories.length - 1}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleMoveParentCategory(displayExpenseCategories, cat.id, 'down');
+                                      }}
+                                      className="p-0.5 rounded text-slate-400 hover:text-white hover:bg-slate-800 disabled:opacity-25 cursor-pointer disabled:cursor-default"
+                                      title="Mover para baixo"
+                                    >
+                                      <ArrowDown className="w-3 h-3" />
+                                    </button>
+                                  </div>
+                                )}
+                                {cat.targetRevenuePercentage ? (
+                                  <span className="inline-flex items-center justify-center w-11 text-[10.5px] font-bold text-sky-300 bg-sky-950/60 border border-sky-500/40 py-0.5 rounded shrink-0 shadow-sm tabular-nums" title={`Meta de ${cat.targetRevenuePercentage}% da receita mensal`}>
+                                    {cat.targetRevenuePercentage}%
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] text-slate-600 shrink-0 font-normal mr-1">-</span>
+                                )}
+                              </div>
                             </div>
                           </td>
                           {MONTH_SHORT_NAMES.map((_, m) => {
