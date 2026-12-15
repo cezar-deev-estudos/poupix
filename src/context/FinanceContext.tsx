@@ -1023,15 +1023,20 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updateCategory: (id, up) => {
           entityManager.updateCategory(id, up, setCategories);
           notifyDirectMutation();
-          if (user?.id && up.targetRevenuePercentage !== undefined) {
+          if (user?.id && (up.targetRevenuePercentage !== undefined || up.sortOrder !== undefined)) {
             const supabase = getSupabaseClient();
             if (supabase) {
+              const directUpdate: Record<string, any> = {};
+              if (up.targetRevenuePercentage !== undefined) {
+                directUpdate.target_revenue_percentage =
+                  typeof up.targetRevenuePercentage === 'number' ? up.targetRevenuePercentage : null;
+              }
+              if (up.sortOrder !== undefined) {
+                directUpdate.sort_order = typeof up.sortOrder === 'number' ? up.sortOrder : null;
+              }
               (supabase as any)
                 .from('categories')
-                .update({
-                  target_revenue_percentage:
-                    typeof up.targetRevenuePercentage === 'number' ? up.targetRevenuePercentage : null,
-                })
+                .update(directUpdate)
                 .eq('id', ensureValidUUID(id))
                 .eq('user_id', ensureValidUUID(user.id))
                 .then(({ error }: any) => {

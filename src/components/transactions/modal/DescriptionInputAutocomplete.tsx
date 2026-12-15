@@ -263,6 +263,15 @@ export const DescriptionInputAutocomplete: React.FC<DescriptionInputAutocomplete
           className="w-full bg-transparent text-sm text-white placeholder:text-slate-500 focus:outline-none"
         />
 
+        {matchedNano?.nano.year && (
+          <span
+            className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-950/70 border border-indigo-700/50 text-indigo-300 shrink-0 font-normal"
+            title={`Nano-categoria vigente para ${matchedNano.nano.year}`}
+          >
+            {matchedNano.nano.year}
+          </span>
+        )}
+
         {/* Botão Nano — SEMPRE visível */}
         <button
           type="button"
@@ -307,7 +316,18 @@ export const DescriptionInputAutocomplete: React.FC<DescriptionInputAutocomplete
                       className="w-2 h-2 rounded-full shrink-0"
                       style={{ backgroundColor: isFromSelected ? '#34d399' : ns.categoryColor }}
                     />
-                    <span className="flex-1 truncate">{ns.nano.name}</span>
+                    <span className="flex-1 truncate flex items-center gap-1.5 min-w-0">
+                      <span className="truncate">{ns.nano.name}</span>
+                      {ns.nano.year ? (
+                        <span className="text-[9.5px] px-1.5 py-0.2 rounded bg-indigo-950/70 border border-indigo-700/50 text-indigo-300 shrink-0 font-normal">
+                          {ns.nano.year}
+                        </span>
+                      ) : (
+                        <span className="text-[9.5px] px-1.5 py-0.2 rounded bg-slate-900 border border-slate-700/70 text-slate-400 shrink-0 font-normal">
+                          Todos
+                        </span>
+                      )}
+                    </span>
                     <span className="text-[10px] text-slate-500 truncate shrink-0 max-w-[80px]">
                       {ns.categoryName}
                     </span>
@@ -342,7 +362,18 @@ export const DescriptionInputAutocomplete: React.FC<DescriptionInputAutocomplete
                   className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-left text-xs font-medium text-slate-200 hover:bg-emerald-500/10 transition-all cursor-pointer"
                 >
                   <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-                  <span className="flex-1 truncate font-semibold text-white">{ns.nano.name}</span>
+                  <span className="flex-1 truncate font-semibold text-white flex items-center gap-1.5 min-w-0">
+                    <span className="truncate">{ns.nano.name}</span>
+                    {ns.nano.year ? (
+                      <span className="text-[9.5px] px-1.5 py-0.2 rounded bg-indigo-950/70 border border-indigo-700/50 text-indigo-300 shrink-0 font-normal">
+                        {ns.nano.year}
+                      </span>
+                    ) : (
+                      <span className="text-[9.5px] px-1.5 py-0.2 rounded bg-slate-900 border border-slate-700/70 text-slate-400 shrink-0 font-normal">
+                        Todos
+                      </span>
+                    )}
+                  </span>
                   <span className="text-[10px] text-slate-500 truncate shrink-0 max-w-[90px]">
                     {ns.categoryName}
                   </span>

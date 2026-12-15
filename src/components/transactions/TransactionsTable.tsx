@@ -644,6 +644,25 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
             <span className="font-medium text-white truncate" title={tx.description}>
               {tx.description}
             </span>
+            {(() => {
+              if (isGroupedCard || !directCat?.nanoCategories?.length) return null;
+              const cleanDesc = (tx.description || '').replace(/\s*\(\d+\/\d+\)\s*$/, '').trim().toLowerCase();
+              if (!cleanDesc) return null;
+              const txYear = effectiveDate ? parseInt(effectiveDate.substring(0, 4), 10) : NaN;
+              const matchingNanos = directCat.nanoCategories.filter(
+                n => n.active !== false && n.name.trim().toLowerCase() === cleanDesc
+              );
+              const matched = matchingNanos.find(n => n.year === txYear) || matchingNanos.find(n => Boolean(n.year));
+              if (!matched?.year) return null;
+              return (
+                <span
+                  className="inline-flex items-center px-1.5 py-0.5 rounded bg-indigo-950/70 border border-indigo-700/50 text-indigo-300 text-[10px] font-normal shrink-0"
+                  title={`Nano-categoria vigente para ${matched.year}`}
+                >
+                  {matched.year}
+                </span>
+              );
+            })()}
             {tx.isRecurring && (
               <span className="inline-flex items-center gap-0.5 bg-indigo-950/80 text-indigo-300 border border-indigo-800/70 text-[10px] font-medium px-1.5 py-0.5 rounded-md shrink-0 shadow-sm" title="Despesa/Receita Fixa">
                 <Repeat className="w-2.5 h-2.5" /> Fixo

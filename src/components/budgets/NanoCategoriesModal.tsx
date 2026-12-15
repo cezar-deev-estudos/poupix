@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Category, NanoCategory } from '@/types/finance';
 import { formatCurrency } from '@/lib/utils';
 import { CategoryIcon } from '../ui/CategoryIcon';
@@ -29,10 +29,39 @@ export const NanoCategoriesModal: React.FC<NanoCategoriesModalProps> = ({
   const [editYear, setEditYear] = useState<string>('');
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
+  const [yearFilter, setYearFilter] = useState<'all' | number>(currentYear);
+
+  useEffect(() => {
+    if (isOpen) {
+      setYearFilter(currentYear);
+    }
+  }, [isOpen, subcategory?.id, currentYear]);
+
+  const currentNanos = subcategory?.nanoCategories || [];
+
+  const availableYears = useMemo(() => {
+    const yearsSet = new Set<number>([currentYear, currentYear + 1]);
+    currentNanos.forEach(n => {
+      if (typeof n.year === 'number' && !isNaN(n.year)) {
+        yearsSet.add(n.year);
+      }
+    });
+    return Array.from(yearsSet).sort((a, b) => a - b);
+  }, [currentNanos, currentYear]);
+
+  const filteredNanos = useMemo(() => {
+    const base = yearFilter === 'all'
+      ? [...currentNanos]
+      : currentNanos.filter(n => !n.year || n.year === yearFilter);
+
+    return base.sort((a, b) => {
+      const nameCmp = a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' });
+      if (nameCmp !== 0) return nameCmp;
+      return (a.year || 0) - (b.year || 0);
+    });
+  }, [currentNanos, yearFilter]);
 
   if (!isOpen || !subcategory) return null;
-
-  const currentNanos = subcategory.nanoCategories || [];
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,19 +71,28 @@ export const NanoCategoriesModal: React.FC<NanoCategoriesModalProps> = ({
       return;
     }
 
-    if (currentNanos.some(n => n.name.toLowerCase() === trimmed.toLowerCase())) {
-      setErrorMessage('Já existe uma nano-categoria com este nome.');
-      return;
-    }
-
     const budgetVal = newBudget.trim() ? parseFloat(newBudget.replace(',', '.')) : undefined;
     const parsedYear = newYear.trim() ? parseInt(newYear, 10) : undefined;
+    const normalizedYear = parsedYear && !isNaN(parsedYear) ? parsedYear : null;
+
+    if (
+      currentNanos.some(
+        n => n.name.toLowerCase() === trimmed.toLowerCase() && (n.year ?? null) === normalizedYear
+      )
+    ) {
+      setErrorMessage(
+        normalizedYear
+          ? `Já existe uma nano-categoria "${trimmed}" cadastrada para o ano ${normalizedYear}.`
+          : `Já existe uma nano-categoria "${trimmed}" cadastrada para "Todos os anos".`
+      );
+      return;
+    }
 
     const newNano: NanoCategory = {
       id: crypto.randomUUID(),
       name: trimmed,
       budgetLimit: budgetVal && !isNaN(budgetVal) && budgetVal > 0 ? budgetVal : undefined,
-      year: parsedYear && !isNaN(parsedYear) ? parsedYear : null,
+      year: normalizedYear,
       active: true,
       createdAt: new Date().toISOString(),
     };
@@ -213,17 +251,74 @@ export const NanoCategoriesModal: React.FC<NanoCategoriesModalProps> = ({
           </div>
         </form>
 
+        {/* Filtro por Ano */}
+        {currentNanos.length > 0 && (
+          <div className="px-4 py-2.5 bg-slate-950/30 border-b border-slate-800/80 flex items-center gap-1.5 flex-wrap">
+            <span className="text-[11px] text-slate-400 mr-1 flex items-center gap-1">
+              <Calendar className="w-3 h-3 text-slate-500" />
+              Ano:
+            </span>
+            {availableYears.map(yr => {
+              const countForYear = currentNanos.filter(n => !n.year || n.year === yr).length;
+              const isSelected = yearFilter === yr;
+              return (
+                <button
+                  key={yr}
+                  type="button"
+                  onClick={() => {
+                    setYearFilter(yr);
+                    setNewYear(String(yr));
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer flex items-center gap-1 ${
+                    isSelected
+                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                      : 'bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800 hover:border-slate-700'
+                  }`}
+                >
+                  <span>{yr}</span>
+                  <span className={`text-[10px] ${isSelected ? 'text-emerald-400/80' : 'text-slate-500'}`}>
+                    ({countForYear})
+                  </span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => {
+                setYearFilter('all');
+                setNewYear('');
+              }}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer flex items-center gap-1 ${
+                yearFilter === 'all'
+                  ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40'
+                  : 'bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800 hover:border-slate-700'
+              }`}
+            >
+              <span>Todos</span>
+              <span className={`text-[10px] ${yearFilter === 'all' ? 'text-indigo-400/80' : 'text-slate-500'}`}>
+                ({currentNanos.length})
+              </span>
+            </button>
+          </div>
+        )}
+
         {/* Lista de Nano-categorias */}
         <div className="flex-1 overflow-y-auto p-4 space-y-2">
-          {currentNanos.length === 0 ? (
+          {filteredNanos.length === 0 ? (
             <div className="text-center py-8 text-slate-500 text-xs">
-              <p>Nenhuma nano-categoria cadastrada para {subcategory.name}.</p>
+              <p>
+                {currentNanos.length === 0
+                  ? `Nenhuma nano-categoria cadastrada para ${subcategory.name}.`
+                  : `Nenhuma nano-categoria vigente para ${yearFilter}.`}
+              </p>
               <p className="text-[11px] text-slate-600 mt-1">
-                Adicione itens que você compra várias vezes no mês para agrupar automaticamente.
+                {currentNanos.length === 0
+                  ? 'Adicione itens que você compra várias vezes no mês para agrupar automaticamente.'
+                  : 'Clique em "Todos" ou selecione outro ano acima para visualizar.'}
               </p>
             </div>
           ) : (
-            currentNanos.map(nano => {
+            filteredNanos.map(nano => {
               const isEditing = editingId === nano.id;
               const isDeleting = deletingId === nano.id;
               const isActive = nano.active !== false;
@@ -304,21 +399,21 @@ export const NanoCategoriesModal: React.FC<NanoCategoriesModalProps> = ({
                     <span className={`font-medium ${isActive ? 'text-slate-200' : 'text-slate-400 line-through'}`}>
                       {nano.name}
                     </span>
+                    {nano.year ? (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-950/60 border border-indigo-800/60 text-indigo-300">
+                        {nano.year}
+                      </span>
+                    ) : (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400">
+                        Todos os anos
+                      </span>
+                    )}
                     {nano.budgetLimit && nano.budgetLimit > 0 ? (
                       <span className="text-[11px] text-slate-400 px-2 py-0.5 rounded-md bg-slate-900 border border-slate-800">
                         Teto: {formatCurrency(nano.budgetLimit)}
                       </span>
                     ) : (
                       <span className="text-[10px] text-slate-500">Sem teto</span>
-                    )}
-                    {nano.year ? (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-950/60 border border-indigo-800/60 text-indigo-300">
-                        Ano: {nano.year}
-                      </span>
-                    ) : (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400">
-                        Todos os anos
-                      </span>
                     )}
                   </div>
 
