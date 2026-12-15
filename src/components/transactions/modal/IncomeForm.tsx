@@ -251,6 +251,7 @@ export const IncomeForm: React.FC<IncomeFormProps> = ({
             onToggleFavorite={() => setIsFavorite(!isFavorite)}
             variant="emerald"
             selectedCategoryId={categoryId || undefined}
+            selectedYear={date ? parseInt(date.substring(0, 4), 10) : undefined}
           />
 
           {/* Conta de Entrada com Dropdown Customizado */}

@@ -52,7 +52,7 @@ export const NanoCategoriesModal: React.FC<NanoCategoriesModalProps> = ({
   const filteredNanos = useMemo(() => {
     const base = yearFilter === 'all'
       ? [...currentNanos]
-      : currentNanos.filter(n => !n.year || n.year === yearFilter);
+      : currentNanos.filter(n => n.year === yearFilter);
 
     return base.sort((a, b) => {
       const nameCmp = a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' });
@@ -259,7 +259,7 @@ export const NanoCategoriesModal: React.FC<NanoCategoriesModalProps> = ({
               Ano:
             </span>
             {availableYears.map(yr => {
-              const countForYear = currentNanos.filter(n => !n.year || n.year === yr).length;
+              const countForYear = currentNanos.filter(n => n.year === yr).length;
               const isSelected = yearFilter === yr;
               return (
                 <button

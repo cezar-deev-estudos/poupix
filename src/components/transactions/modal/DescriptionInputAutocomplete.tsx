@@ -35,6 +35,7 @@ interface DescriptionInputAutocompleteProps {
   placeholder?: string;
   nanoCategories?: NanoCategory[];
   selectedCategoryId?: string;
+  selectedYear?: number;
 }
 
 export const DescriptionInputAutocomplete: React.FC<DescriptionInputAutocompleteProps> = ({
@@ -48,10 +49,12 @@ export const DescriptionInputAutocomplete: React.FC<DescriptionInputAutocomplete
   placeholder = 'Descrição',
   nanoCategories,
   selectedCategoryId,
+  selectedYear,
 }) => {
   const { transactions, categories, accounts, creditCards } = useFinance();
   const [isOpen, setIsOpen] = useState(false);
   const [isNanoOpen, setIsNanoOpen] = useState(false);
+  const [selectedNanoId, setSelectedNanoId] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
@@ -197,6 +200,7 @@ export const DescriptionInputAutocomplete: React.FC<DescriptionInputAutocomplete
   };
 
   const handleSelectNano = (ns: NanoSuggestion) => {
+    setSelectedNanoId(ns.nano.id);
     onChange(ns.nano.name);
     onSelectSuggestion({
       description: ns.nano.name,
@@ -221,12 +225,26 @@ export const DescriptionInputAutocomplete: React.FC<DescriptionInputAutocomplete
   const formatCurrency = (v: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
 
-  // Verifica se o valor atual corresponde a uma nano-categoria
+  // Verifica se o valor atual corresponde a uma nano-categoria (priorizando seleção explícita e o ano da transação)
   const matchedNano = useMemo(() => {
     const trimmed = value.trim().toLowerCase();
     if (!trimmed) return null;
-    return allNanos.find(ns => ns.nano.name.trim().toLowerCase() === trimmed) || null;
-  }, [value, allNanos]);
+    const pool = scopedNanos.length > 0 ? scopedNanos : allNanos;
+    const exactMatches = pool.filter(ns => ns.nano.name.trim().toLowerCase() === trimmed);
+    if (exactMatches.length === 0) {
+      return allNanos.find(ns => ns.nano.name.trim().toLowerCase() === trimmed) || null;
+    }
+    if (selectedNanoId) {
+      const explicit = exactMatches.find(ns => ns.nano.id === selectedNanoId);
+      if (explicit) return explicit;
+    }
+    if (selectedYear) {
+      const byYear = exactMatches.find(ns => ns.nano.year === selectedYear);
+      if (byYear) return byYear;
+    }
+    const allYears = exactMatches.find(ns => !ns.nano.year);
+    return allYears || exactMatches[0];
+  }, [value, scopedNanos, allNanos, selectedNanoId, selectedYear]);
 
   // Dropdown unificado ao digitar: nanos primeiro (se houver), depois histórico
   const showUnifiedDropdown = isOpen && !isNanoOpen && (nanoSuggestions.length > 0 || suggestions.length > 0);
@@ -251,6 +269,7 @@ export const DescriptionInputAutocomplete: React.FC<DescriptionInputAutocomplete
           placeholder={placeholder}
           value={value}
           onChange={(e) => {
+            setSelectedNanoId(null);
             onChange(e.target.value);
             setIsOpen(true);
             setIsNanoOpen(false);
@@ -299,7 +318,7 @@ export const DescriptionInputAutocomplete: React.FC<DescriptionInputAutocomplete
           ) : (
             <div className="space-y-1">
               {nanoListForDropdown.map((ns, i) => {
-                const isSelected = value.trim().toLowerCase() === ns.nano.name.trim().toLowerCase();
+                const isSelected = matchedNano?.nano.id === ns.nano.id;
                 const isFromSelected = nanoCategories?.some(n => n.id === ns.nano.id);
                 return (
                   <button
@@ -327,9 +346,6 @@ export const DescriptionInputAutocomplete: React.FC<DescriptionInputAutocomplete
                           Todos
                         </span>
                       )}
-                    </span>
-                    <span className="text-[10px] text-slate-500 truncate shrink-0 max-w-[80px]">
-                      {ns.categoryName}
                     </span>
                     {ns.nano.budgetLimit && ns.nano.budgetLimit > 0 && (
                       <span className="text-[10px] text-slate-400 shrink-0">
@@ -373,9 +389,6 @@ export const DescriptionInputAutocomplete: React.FC<DescriptionInputAutocomplete
                         Todos
                       </span>
                     )}
-                  </span>
-                  <span className="text-[10px] text-slate-500 truncate shrink-0 max-w-[90px]">
-                    {ns.categoryName}
                   </span>
                   {ns.nano.budgetLimit && ns.nano.budgetLimit > 0 && (
                     <span className="text-[10px] text-slate-400 shrink-0">

@@ -42,7 +42,7 @@ export const AnnualReportDrilldownPopover: React.FC<AnnualReportDrilldownPopover
   target,
   onEditTransaction,
 }) => {
-  const { accounts, creditCards } = useFinance();
+  const { accounts, creditCards, categories } = useFinance();
   const popoverRef = useRef<HTMLDivElement>(null);
 
   // Estado para suporte a arrastar (drag and drop)
@@ -314,6 +314,26 @@ export const AnnualReportDrilldownPopover: React.FC<AnnualReportDrilldownPopover
                       <span className="text-xs font-medium text-white truncate" title={tx.description}>
                         {tx.description || 'Sem descrição'}
                       </span>
+                      {(() => {
+                        const txCat = categories.find(c => c.id === tx.categoryId);
+                        if (!txCat?.nanoCategories?.length) return null;
+                        const cleanDesc = (tx.description || '').replace(/\s*\(\d+\/\d+\)\s*$/, '').trim().toLowerCase();
+                        if (!cleanDesc) return null;
+                        const txYear = tx.date ? parseInt(tx.date.substring(0, 4), 10) : NaN;
+                        const matchingNanos = txCat.nanoCategories.filter(
+                          n => n.active !== false && n.name.trim().toLowerCase() === cleanDesc
+                        );
+                        const matched = matchingNanos.find(n => n.year === txYear) || matchingNanos.find(n => Boolean(n.year));
+                        if (!matched?.year) return null;
+                        return (
+                          <span
+                            className="inline-flex items-center px-1.5 py-0.2 rounded bg-indigo-950/70 border border-indigo-700/50 text-indigo-300 text-[9.5px] font-normal shrink-0"
+                            title={`Nano-categoria vigente para ${matched.year}`}
+                          >
+                            {matched.year}
+                          </span>
+                        );
+                      })()}
                     </div>
 
                     <div className="flex items-center gap-1.5 mt-0.5 text-[9.5px] text-slate-400 min-w-0">

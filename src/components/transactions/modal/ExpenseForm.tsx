@@ -283,6 +283,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
             variant="rose"
             nanoCategories={currentNanoCategories.length > 0 ? currentNanoCategories : undefined}
             selectedCategoryId={categoryId || undefined}
+            selectedYear={date ? parseInt(date.substring(0, 4), 10) : undefined}
           />
 
           {/* Conta Bancária com Dropdown Customizado */}
