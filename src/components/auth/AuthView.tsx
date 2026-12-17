@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
+import { PoupixLogo } from '../ui/PoupixLogo';
 import {
   Sparkles,
   Lock,
@@ -114,8 +115,8 @@ export const AuthView: React.FC = () => {
       <div className="w-full max-w-md bg-slate-900/60 backdrop-blur-xl border border-slate-800/80 rounded-3xl p-8 shadow-2xl relative z-10 space-y-6">
         {/* Header do Card */}
         <div className="text-center space-y-2">
-          <div className="inline-flex items-center justify-center p-3 bg-emerald-500/10 rounded-2xl border border-emerald-500/20 text-emerald-400 mb-2">
-            <Sparkles className="w-8 h-8" />
+          <div className="inline-flex items-center justify-center p-3 bg-emerald-500/10 rounded-2xl border border-emerald-500/20 text-[#32BCAD] mb-2">
+            <PoupixLogo className="w-8 h-8" />
           </div>
           <h1 className="text-2xl font-black text-white tracking-tight">
             Poupix <span className="text-emerald-400">PRO</span>

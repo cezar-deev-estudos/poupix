@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { PoupixLogo } from '../ui/PoupixLogo';
 import {
   X,
   CreditCard,
@@ -152,8 +153,8 @@ export const MobileMoreDrawer: React.FC<MobileMoreDrawerProps> = ({
         {/* Barra Superior / Puxador e Botão Fechar */}
         <div className="flex items-center justify-between pb-2 border-b border-slate-800">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-purple-500/20 border border-purple-500/30 flex items-center justify-center text-purple-400">
-              <Sparkles className="w-4 h-4" />
+            <div className="w-8 h-8 rounded-xl bg-teal-500/20 border border-teal-500/30 flex items-center justify-center text-[#32BCAD]">
+              <PoupixLogo className="w-4 h-4" />
             </div>
             <div>
               <h3 className="text-base font-bold text-white">Mais Opções</h3>

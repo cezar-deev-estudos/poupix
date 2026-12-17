@@ -563,7 +563,7 @@ export const BudgetsView: React.FC = () => {
     const allIds = [cat.id, ...subIds];
 
     return filteredTransactions
-      .filter(t => !t.ignoreInTotals && !/^Pagamento de Fatura\s*-\s*/i.test(t.description) && allIds.includes(t.categoryId) && t.type === cat.type)
+      .filter(t => !t.ignoreInTotals && !/^Pagamento de Fatura\s*-\s*/i.test(t.description) && allIds.includes(t.categoryId) && t.type === cat.type && !(t.isDecreasing && !t.paid))
       .reduce((sum, t) => sum + t.amount, 0);
   };
 
@@ -576,8 +576,15 @@ export const BudgetsView: React.FC = () => {
 
     subs.forEach(s => {
       const budgetInfo = getCategoryBudgetForPeriod(s, selectedYear, selectedMonth);
-      if (budgetInfo.amount > 0) {
-        subsSum += budgetInfo.amount;
+      const activeYearSubNanos = (s.nanoCategories || []).filter(
+        n => n.active !== false && (!n.year || n.year === selectedYear)
+      );
+      const effectiveSubAmount =
+        s.autoSumSubcategories && activeYearSubNanos.length > 0
+          ? activeYearSubNanos.reduce((sum, n) => sum + (n.budgetLimit || 0), 0)
+          : budgetInfo.amount;
+      if (effectiveSubAmount > 0) {
+        subsSum += effectiveSubAmount;
         anySubHasBudget = true;
       }
       if (budgetInfo.isCustomMonth) {
@@ -1080,7 +1087,13 @@ export const BudgetsView: React.FC = () => {
                               .filter(t => !t.ignoreInTotals && !/^Pagamento de Fatura\s*-\s*/i.test(t.description) && t.categoryId === sub.id && t.type === 'expense' && !(t.isDecreasing && !t.paid))
                               .reduce((sum, t) => sum + t.amount, 0);
                             const subBudgetInfo = getCategoryBudgetForPeriod(sub, selectedYear, selectedMonth);
-                            const subBudget = subBudgetInfo.amount;
+                            const activeYearSubNanos = (sub.nanoCategories || []).filter(
+                              n => n.active !== false && (!n.year || n.year === selectedYear)
+                            );
+                            const subBudget =
+                              sub.autoSumSubcategories && activeYearSubNanos.length > 0
+                                ? activeYearSubNanos.reduce((sum, n) => sum + (n.budgetLimit || 0), 0)
+                                : subBudgetInfo.amount;
                             const subPercent = subBudget > 0 ? (subSpent / subBudget) * 100 : 0;
                             const isSubOver = subBudget > 0 && subSpent > subBudget;
                             const isSubDragging = draggedSubId === sub.id;
@@ -1263,13 +1276,9 @@ export const BudgetsView: React.FC = () => {
                                           >
                                             {subPercent.toFixed(0)}%
                                           </span>
-                                          {Math.abs(subBudget - subSpent) > 0.009 && (
-                                            <span
-                                              className={`text-[10px] font-normal tabular-nums leading-none ${
-                                                isSubOver ? 'text-rose-400/80' : 'text-sky-400/80'
-                                              }`}
-                                            >
-                                              ({isSubOver ? `+${formatCurrency(subSpent - subBudget)}` : formatCurrency(subBudget - subSpent)})
+                                          {!isSubOver && subBudget - subSpent > 0.009 && (
+                                            <span className="text-[10px] font-normal tabular-nums leading-none text-sky-400/80">
+                                              ({formatCurrency(subBudget - subSpent)})
                                             </span>
                                           )}
                                         </div>
@@ -2153,9 +2162,11 @@ export const BudgetsView: React.FC = () => {
           const currentCat = categories.find(c => c.id === subId) || managingNanoSubcategory;
           const patch: Partial<Category> = { nanoCategories: updatedNanos };
 
-          // Se a subcategoria estiver configurada para somar os tetos das nano-categorias
+          // Se a subcategoria estiver configurada para somar os tetos das nano-categorias (somente ativas do ano selecionado)
           if (currentCat?.autoSumSubcategories) {
-            const sumNanos = updatedNanos.reduce((sum, n) => sum + (n.budgetLimit || 0), 0);
+            const sumNanos = updatedNanos
+              .filter(n => n.active !== false && (!n.year || n.year === selectedYear))
+              .reduce((sum, n) => sum + (n.budgetLimit || 0), 0);
             const monthKey = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}`;
             const updatedMonthlyBudgets = { ...(currentCat.monthlyBudgets || {}) };
             if (sumNanos > 0) {

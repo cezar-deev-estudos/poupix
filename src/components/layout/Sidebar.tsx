@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { PoupixLogo } from '../ui/PoupixLogo';
 import {
   LayoutDashboard,
   ArrowLeftRight,
@@ -86,7 +87,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className={`flex items-center justify-between py-2 mb-4 ${isCollapsed ? 'flex-col gap-3 px-0' : 'px-2'}`}>
             <div className={`flex items-center gap-3 ${isCollapsed ? 'justify-center' : ''}`}>
               <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center shadow-lg shadow-emerald-500/20 shrink-0">
-                <Sparkles className="w-4 h-4 text-slate-950 font-bold" />
+                <PoupixLogo className="w-5 h-5 text-slate-950" />
               </div>
               {!isCollapsed && (
                 <div>

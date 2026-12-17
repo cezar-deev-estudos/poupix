@@ -26,8 +26,8 @@ export const metadata: Metadata = {
   description: "Gerencie contas, cartões, despesas, receitas e orçamentos de forma inteligente e visual.",
   manifest: "/manifest.json",
   icons: {
-    icon: "/icon-192.png",
-    shortcut: "/icon-192.png",
+    icon: "/favicon.svg",
+    shortcut: "/favicon.svg",
     apple: "/apple-touch-icon.png",
   },
   appleWebApp: {
