@@ -51,8 +51,16 @@ function computeEffectiveNetFlowInRange(
 
     if (tx.type === 'income' && isSameId(tx.accountId, accountId)) {
       totalIncome += Number(tx.amount) || 0;
-    } else if (tx.type === 'expense' && isSameId(tx.accountId, accountId)) {
-      totalExpense += Number(tx.amount) || 0;
+    } else if (tx.type === 'expense') {
+      if (isSameId(tx.accountId, accountId)) {
+        totalExpense += Number(tx.amount) || 0;
+      } else if (
+        tx.destinationAccountId &&
+        !isSameId(tx.accountId, tx.destinationAccountId) &&
+        isSameId(tx.destinationAccountId, accountId)
+      ) {
+        totalIncome += Number(tx.amount) || 0;
+      }
     } else if (tx.type === 'transfer') {
       if (isSameId(tx.accountId, accountId)) {
         totalExpense += Number(tx.amount) || 0;

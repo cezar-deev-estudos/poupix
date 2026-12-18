@@ -57,7 +57,12 @@ export const resolveCategoryIdByNano = (
 const getAccountDelta = (tx: Partial<Transaction>, targetAccId: string): number => {
   if (!tx.paid || tx.creditCardId) return 0;
   if (tx.type === 'income' && isSameId(tx.accountId, targetAccId)) return tx.amount || 0;
-  if (tx.type === 'expense' && isSameId(tx.accountId, targetAccId)) return -(tx.amount || 0);
+  if (tx.type === 'expense') {
+    if (isSameId(tx.accountId, targetAccId)) return -(tx.amount || 0);
+    if (tx.destinationAccountId && !isSameId(tx.accountId, tx.destinationAccountId) && isSameId(tx.destinationAccountId, targetAccId)) {
+      return tx.amount || 0;
+    }
+  }
   if (tx.type === 'transfer') {
     if (isSameId(tx.accountId, targetAccId)) return -(tx.amount || 0);
     if (isSameId(tx.destinationAccountId, targetAccId)) return tx.amount || 0;
@@ -262,7 +267,12 @@ export const transactionManager: TransactionManagerActions = {
           if (tx.type === 'income') return { ...a, balance: a.balance + tx.amount };
           if (tx.type === 'expense') return { ...a, balance: a.balance - tx.amount };
         }
-        if (tx.type === 'transfer' && isSameId(a.id, tx.destinationAccountId)) {
+        if (
+          (tx.type === 'transfer' || tx.type === 'expense') &&
+          tx.destinationAccountId &&
+          !isSameId(tx.accountId, tx.destinationAccountId) &&
+          isSameId(a.id, tx.destinationAccountId)
+        ) {
           return { ...a, balance: a.balance + tx.amount };
         }
         return a;

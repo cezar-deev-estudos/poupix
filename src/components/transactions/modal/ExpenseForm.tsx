@@ -76,11 +76,17 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
   const [isFavorite, setIsFavorite] = useState(initialData?.isFavorite ?? false);
   const [categoryId, setCategoryId] = useState(initialData?.categoryId || '');
   const [accountId, setAccountId] = useState(initialData?.accountId || initialAccId);
+  const [destinationAccountId, setDestinationAccountId] = useState(initialData?.destinationAccountId || '');
   const [ignoreInTotals, setIgnoreInTotals] = useState(initialData?.ignoreInTotals ?? false);
   const [isDecreasing, setIsDecreasing] = useState(initialData?.isDecreasing ?? false);
   const [isFixedCost, setIsFixedCost] = useState(initialData?.isFixedCost ?? false);
 
   const selectedCategory = categories.find(c => c.id === categoryId);
+  const parentOfSelectedCategory = selectedCategory?.parentId
+    ? categories.find(c => c.id === selectedCategory.parentId)
+    : null;
+  const isInvestmentCategory =
+    selectedCategory?.type === 'investment' || parentOfSelectedCategory?.type === 'investment';
   const currentNanoCategories = selectedCategory?.nanoCategories || [];
 
   // Coluna "Mais detalhes"
@@ -131,6 +137,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
       setIsFavorite(Boolean(initialData.isFavorite));
       setCategoryId(initialData.categoryId ?? '');
       setAccountId(initialData.accountId || initialAccId);
+      setDestinationAccountId(initialData.destinationAccountId || '');
       setIgnoreInTotals(Boolean(initialData.ignoreInTotals));
       setIsFixedCost(Boolean(initialData.isFixedCost));
       setIsDecreasing(Boolean(initialData.isDecreasing));
@@ -172,6 +179,10 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
         type: 'expense',
         categoryId,
         accountId: effectiveAccountId,
+        destinationAccountId:
+          isInvestmentCategory && destinationAccountId && destinationAccountId !== effectiveAccountId
+            ? destinationAccountId
+            : undefined,
         paid,
         ignoreInTotals,
         isFixedCost,
@@ -194,6 +205,7 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
       setAmount('');
       setDescription('');
       setLocation('');
+      setDestinationAccountId('');
       setIsDecreasing(false);
       setShowValidation(false);
     }
@@ -293,6 +305,32 @@ export const ExpenseForm: React.FC<ExpenseFormProps> = ({
             onSelectAccount={setAccountId}
             variant="rose"
           />
+
+          {/* Conta de Destino (Opcional) quando a categoria for Investimento */}
+          {isInvestmentCategory && (
+            <div className="space-y-1.5 pt-1">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-medium text-sky-300">
+                  Conta de destino (Entra em) — opcional
+                </span>
+                {destinationAccountId && (
+                  <button
+                    type="button"
+                    onClick={() => setDestinationAccountId('')}
+                    className="text-[10px] text-slate-400 hover:text-white transition-colors cursor-pointer"
+                  >
+                    Limpar
+                  </button>
+                )}
+              </div>
+              <AccountSelectorDropdown
+                accounts={accounts.filter(a => a.id !== accountId)}
+                selectedAccountId={destinationAccountId}
+                onSelectAccount={setDestinationAccountId}
+                variant="blue"
+              />
+            </div>
+          )}
 
           {/* Local com Autocomplete de locais anteriores */}
           <LocationInputAutocomplete value={location} onChange={setLocation} />

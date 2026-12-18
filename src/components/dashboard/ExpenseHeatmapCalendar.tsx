@@ -55,6 +55,9 @@ export const ExpenseHeatmapCalendar: React.FC<ExpenseHeatmapCalendarProps> = ({
     });
 
     transactions.forEach(t => {
+      if (t.ignoreInTotals) return;
+      if (!t.creditCardId && /^Pagamento de Fatura\s*-\s*/i.test(t.description || '')) return;
+
       let dateStr = '';
 
       if (t.creditCardId) {
@@ -127,15 +130,17 @@ export const ExpenseHeatmapCalendar: React.FC<ExpenseHeatmapCalendarProps> = ({
       amount: number;
       incomeAmount: number;
       isToday: boolean;
+      isPast: boolean;
       level: 0 | 1 | 2 | 3 | 4;
     }> = [];
 
     // Células vazias antes do dia 1
     for (let i = 0; i < firstDay; i++) {
-      days.push({ dayNumber: null, dateStr: null, amount: 0, incomeAmount: 0, isToday: false, level: 0 });
+      days.push({ dayNumber: null, dateStr: null, amount: 0, incomeAmount: 0, isToday: false, isPast: false, level: 0 });
     }
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
     for (let d = 1; d <= totalDays; d++) {
       const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
@@ -157,6 +162,7 @@ export const ExpenseHeatmapCalendar: React.FC<ExpenseHeatmapCalendarProps> = ({
         amount,
         incomeAmount,
         isToday: dateStr === todayStr,
+        isPast: dateStr < todayStr,
         level,
       });
     }
@@ -164,8 +170,20 @@ export const ExpenseHeatmapCalendar: React.FC<ExpenseHeatmapCalendarProps> = ({
     return days;
   }, [year, month, dailyTotals, dailyIncomes, maxExpense]);
 
-  // Cores idênticas ao design do app (laranja escuro -> laranja brilhante -> magenta/rosa choque)
-  const getLevelStyle = (level: number, isSelected: boolean) => {
+  // Cores idênticas ao design do app (sólidas para hoje/futuro; translúcidas com borda para dias passados)
+  const getLevelStyle = (level: number, isSelected: boolean, isPast: boolean) => {
+    if (isPast && level > 0) {
+      switch (level) {
+        case 1:
+          return 'bg-[#7c3f1b]/25 border border-[#9a552c]/55 hover:bg-[#7c3f1b]/45';
+        case 2:
+          return 'bg-[#d95d13]/25 border border-[#e6732d]/55 hover:bg-[#d95d13]/45';
+        case 3:
+          return 'bg-[#ea580c]/25 border border-[#f97316]/60 hover:bg-[#ea580c]/45';
+        case 4:
+          return 'bg-[#e11d74]/25 border border-[#f43f8e]/60 hover:bg-[#e11d74]/45';
+      }
+    }
     switch (level) {
       case 1:
         return 'bg-[#7c3f1b] border-transparent hover:brightness-110';
@@ -235,7 +253,7 @@ export const ExpenseHeatmapCalendar: React.FC<ExpenseHeatmapCalendarProps> = ({
           }
 
           const isSelected = selectedDate === cell.dateStr;
-          const levelClass = getLevelStyle(cell.level, isSelected);
+          const levelClass = getLevelStyle(cell.level, isSelected, cell.isPast);
 
           return (
             <button

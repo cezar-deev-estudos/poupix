@@ -141,4 +141,27 @@ describe('accountBalance - Monthly Balance & Iniciando o Mês', () => {
     expect(resFeb.startingBalance).toBe(1300);
     expect(resFeb.currentBalance).toBe(1300);
   });
+
+  it('debits origin account and credits destination account on paid investment expense', () => {
+    const itau = makeAccount({ id: 'acc-itau', monthlyStartingBalances: { '2026-12': 1000 } });
+    const prev = makeAccount({ id: 'acc-prev', type: 'investment', monthlyStartingBalances: { '2026-12': 2340.61 } });
+    const txs: Transaction[] = [
+      makeTx({
+        id: 'inv-1',
+        type: 'expense',
+        amount: 200,
+        accountId: 'acc-itau',
+        destinationAccountId: 'acc-prev',
+        date: '2026-12-15',
+        paid: true,
+      }),
+    ];
+
+    const resItau = calculateAccountMonthlyBalance(itau, txs, 2026, 11);
+    const resPrev = calculateAccountMonthlyBalance(prev, txs, 2026, 11);
+    expect(resItau.totalExpenseMonth).toBe(200);
+    expect(resItau.currentBalance).toBe(800);
+    expect(resPrev.totalIncomeMonth).toBe(200);
+    expect(resPrev.currentBalance).toBeCloseTo(2540.61, 2);
+  });
 });
