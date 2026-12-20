@@ -26,6 +26,7 @@ import {
 import { useFinance } from '@/context/FinanceContext';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { AuditStatusCard } from '@/components/settings/AuditStatusCard';
+import { AiAuditorChatCard } from '@/components/monitoring/AiAuditorChatCard';
 import { DbXRayCard, DbUsageStats } from './DbXRayCard';
 import { MonitorRequestsTable } from './MonitorRequestsTable';
 
@@ -186,6 +187,9 @@ export const MonitoringView: React.FC = () => {
 
       {/* Auditor Financeiro Automático (Nível 1) */}
       <AuditStatusCard />
+
+      {/* Agente Investigador de IA - Gemini (Nível 2) */}
+      <AiAuditorChatCard />
 
       {/* Feedback Toast Inline */}
       {savedFeedback && (
