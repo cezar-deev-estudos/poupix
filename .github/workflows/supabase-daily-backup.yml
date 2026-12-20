@@ -68,19 +68,54 @@ jobs:
 
                 for (const table of tables) {
                   try {
-                    const res = await fetch(`${url}/rest/v1/${table}?select=*`, {
-                      headers: {
-                        apikey: key,
-                        Authorization: `Bearer ${key}`
+                    const PAGE_SIZE = 1000;
+                    const MAX_PAGES = 50;
+                    const allRows = [];
+                    let failedStatus = null;
+
+                    for (let page = 0; page < MAX_PAGES; page++) {
+                      const from = page * PAGE_SIZE;
+                      const to = from + PAGE_SIZE - 1;
+                      const res = await fetch(`${url}/rest/v1/${table}?select=*&order=id.asc`, {
+                        headers: {
+                          apikey: key,
+                          Authorization: `Bearer ${key}`,
+                          Range: `${from}-${to}`
+                        }
+                      });
+                      if (!res.ok) {
+                        // Algumas tabelas podem nao ter coluna id; tenta sem order na primeira pagina
+                        if (page === 0) {
+                          const fallbackRes = await fetch(`${url}/rest/v1/${table}?select=*`, {
+                            headers: {
+                              apikey: key,
+                              Authorization: `Bearer ${key}`,
+                              Range: `${from}-${to}`
+                            }
+                          });
+                          if (fallbackRes.ok) {
+                            const fallbackRows = await fallbackRes.json();
+                            if (Array.isArray(fallbackRows)) allRows.push(...fallbackRows);
+                            break;
+                          }
+                          failedStatus = fallbackRes.status;
+                        } else {
+                          failedStatus = res.status;
+                        }
+                        break;
                       }
-                    });
-                    if (res.ok) {
                       const rows = await res.json();
-                      payload.tables[table] = rows;
-                      tablesCount += 1;
-                      if (Array.isArray(rows)) recordsCount += rows.length;
+                      if (!Array.isArray(rows) || rows.length === 0) break;
+                      allRows.push(...rows);
+                      if (rows.length < PAGE_SIZE) break;
+                    }
+
+                    if (failedStatus !== null && allRows.length === 0) {
+                      payload.tables[table] = { skipped: true, status: failedStatus };
                     } else {
-                      payload.tables[table] = { skipped: true, status: res.status };
+                      payload.tables[table] = allRows;
+                      tablesCount += 1;
+                      recordsCount += allRows.length;
                     }
                   } catch (err) {
                     payload.tables[table] = { skipped: true, error: String(err) };
@@ -96,6 +131,95 @@ jobs:
                   records_count: recordsCount,
                   file_name: outFile
                 });
+
+                // Auditoria Financeira Diaria Automatica (Nivel 1) sobre o mes atual
+                try {
+                  const txs = Array.isArray(payload.tables.transactions) ? payload.tables.transactions : [];
+                  const accs = Array.isArray(payload.tables.accounts) ? payload.tables.accounts : [];
+                  const cards = Array.isArray(payload.tables.credit_cards) ? payload.tables.credit_cards : [];
+                  const periodKey = dateTag.slice(0, 7);
+
+                  const byUser = new Map();
+                  for (const t of txs) {
+                    if (!t.user_id) continue;
+                    if (!byUser.has(t.user_id)) byUser.set(t.user_id, []);
+                    byUser.get(t.user_id).push(t);
+                  }
+
+                  for (const [uid, userTxs] of byUser.entries()) {
+                    const monthTxs = userTxs.filter(t => !t.ignore_in_totals && ((t.date || "").startsWith(periodKey) || (t.invoice_date || "").startsWith(periodKey)));
+                    const findings = [];
+                    const seen = new Set();
+                    const nonInv = monthTxs.filter(t => !/^Pagamento de Fatura\s*-\s*/i.test(t.description || "") && !t.is_decreasing);
+
+                    for (let i = 0; i < nonInv.length; i++) {
+                      for (let j = i + 1; j < nonInv.length; j++) {
+                        const a = nonInv[i], b = nonInv[j];
+                        if (a.type !== b.type) continue;
+                        const amtA = Number(a.amount) || 0, amtB = Number(b.amount) || 0;
+                        if (amtA <= 0 || Math.abs(amtA - amtB) > 0.009) continue;
+                        const sameOrigin = a.credit_card_id ? a.credit_card_id === b.credit_card_id : (!b.credit_card_id && a.account_id === b.account_id);
+                        if (!sameOrigin) continue;
+                        const isAdj = /ajuste de saldo/i.test(a.description || "") || /ajuste de saldo/i.test(b.description || "");
+                        if (a.date === b.date || isAdj) {
+                          const pk = [a.id, b.id].sort().join(":");
+                          if (seen.has(pk)) continue;
+                          seen.add(pk);
+                          findings.push({
+                            id: `dup-${pk}`,
+                            type: "possible_duplicate",
+                            severity: "warning",
+                            title: `Possivel duplicidade (${a.description} / ${b.description})`,
+                            description: `Valor R$ ${amtA.toFixed(2).replace(".", ",")} em ${a.date} e ${b.date}.`,
+                            amount: amtA,
+                            date: a.date,
+                            transactionIds: [a.id, b.id]
+                          });
+                        }
+                      }
+                    }
+
+                    const validAccIds = new Set(accs.filter(a => a.user_id === uid).map(a => a.id));
+                    const validCardIds = new Set(cards.filter(c => c.user_id === uid).map(c => c.id));
+                    for (const t of monthTxs) {
+                      if (t.type === "transfer") continue;
+                      if ((!t.account_id || !validAccIds.has(t.account_id)) && (!t.credit_card_id || !validCardIds.has(t.credit_card_id))) {
+                        findings.push({
+                          id: `orphan-${t.id}`,
+                          type: "orphan_account",
+                          severity: "error",
+                          title: `Lancamento sem conta/cartao (${t.description})`,
+                          description: `${t.description} (${t.date}) sem conta ou cartao vinculado.`,
+                          amount: Number(t.amount) || 0,
+                          date: t.date,
+                          transactionIds: [t.id]
+                        });
+                      }
+                    }
+
+                    await fetch(`${url}/rest/v1/audit_logs`, {
+                      method: "POST",
+                      headers: {
+                        apikey: key,
+                        Authorization: `Bearer ${key}`,
+                        "Content-Type": "application/json",
+                        Prefer: "return=minimal"
+                      },
+                      body: JSON.stringify({
+                        user_id: uid,
+                        period_key: periodKey,
+                        source: "github_actions",
+                        status: findings.length > 0 ? "warning" : "ok",
+                        findings_count: findings.length,
+                        total_checked: monthTxs.length,
+                        findings
+                      })
+                    });
+                  }
+                  console.log("Auditoria diaria concluida para", byUser.size, "usuario(s).");
+                } catch (auditErr) {
+                  console.warn("Falha na auditoria diaria automatica:", String(auditErr));
+                }
               } catch (fatalErr) {
                 await logBackup({
                   status: "error",

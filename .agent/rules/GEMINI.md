@@ -43,3 +43,8 @@ trigger: always_on
 
 8. **Sincronização Obsidian**:
    - Manter a base de conhecimento `knowledge_obsidian/poupix/` sempre atualizada.
+
+9. **FEEDBACK TÉCNICO DUAL OBRIGATÓRIO (APRENDIZADO CONTÍNUO — REGRA MASTER)**:
+   - Sempre que desenvolver uma funcionalidade ou corrigir um problema, incluir ao final da resposta **dois blocos separados** (com espaçamento visual claro entre eles) e estruturados em **tópicos/bolinhas** (nunca texto corrido em bloco único):
+     - **### Feedback Engenheiro de Software**: tópicos com o conceito técnico/arquitetural aplicado; caso não haja contexto relevante, informar brevemente que não existe contexto.
+     - **### Feedback Engenheiro de IA**: tópicos com o conceito de IA aplicado ou paralelo com engenharia de IA; caso não haja contexto relevante, informar brevemente que não existe contexto.

@@ -1,0 +1,212 @@
+import { Account, Category, CreditCard, Transaction } from '@/types/finance';
+import { getTransactionInvoicePeriod, isInvoicePeriodPaid, isSameId } from './invoiceHelpers';
+
+export type AuditFindingType =
+  | 'possible_duplicate'
+  | 'orphan_account'
+  | 'missing_category_with_nano'
+  | 'invoice_payment_mismatch';
+
+export type AuditSeverity = 'warning' | 'error' | 'info';
+
+export interface AuditFinding {
+  id: string;
+  type: AuditFindingType;
+  severity: AuditSeverity;
+  title: string;
+  description: string;
+  amount?: number;
+  date?: string;
+  transactionIds?: string[];
+  suggestedCategoryId?: string;
+}
+
+export interface AuditReport {
+  periodKey: string;
+  checkedAt: string;
+  totalTransactionsChecked: number;
+  status: 'ok' | 'warning';
+  findings: AuditFinding[];
+}
+
+/**
+ * Executa auditoria determinística sobre as transações de um mês (YYYY-MM).
+ * Módulo puro (sem dependência de React/Supabase) — reutilizável na UI, testes e automações.
+ */
+export function runMonthlyFinancialAudit(params: {
+  transactions: Transaction[];
+  accounts: Account[];
+  creditCards: CreditCard[];
+  categories: Category[];
+  year: number;
+  month: number; // 0-11
+}): AuditReport {
+  const { transactions, accounts, creditCards, categories, year, month } = params;
+  const periodKey = `${year}-${String(month + 1).padStart(2, '0')}`;
+  const findings: AuditFinding[] = [];
+
+  // Transações do mês selecionado (conta pela data; cartão pela fatura)
+  const monthTxs = transactions.filter(tx => {
+    if (tx.ignoreInTotals) return false;
+    if (tx.creditCardId) {
+      const card = creditCards.find(c => isSameId(c.id, tx.creditCardId));
+      const p = getTransactionInvoicePeriod(tx, card);
+      return p.year === year && p.month === month;
+    }
+    return Boolean(tx.date && tx.date.startsWith(periodKey));
+  });
+
+  // 1. Possíveis duplicidades: mesmo valor + mesma conta/cartão + mesma data OU mesmo valor com Ajuste de Saldo
+  const seenPairs = new Set<string>();
+  const nonInvoiceDebitTxs = monthTxs.filter(
+    t => !/^Pagamento de Fatura\s*-\s*/i.test(t.description || '') && !t.isDecreasing
+  );
+
+  for (let i = 0; i < nonInvoiceDebitTxs.length; i++) {
+    for (let j = i + 1; j < nonInvoiceDebitTxs.length; j++) {
+      const a = nonInvoiceDebitTxs[i];
+      const b = nonInvoiceDebitTxs[j];
+      if (a.type !== b.type) continue;
+      if (Math.abs((Number(a.amount) || 0) - (Number(b.amount) || 0)) > 0.009) continue;
+      if ((Number(a.amount) || 0) <= 0) continue;
+
+      const sameOrigin = a.creditCardId
+        ? isSameId(a.creditCardId, b.creditCardId)
+        : !b.creditCardId && isSameId(a.accountId, b.accountId);
+      if (!sameOrigin) continue;
+
+      const sameDate = a.date === b.date;
+      const involvesAdjustment =
+        /ajuste de saldo/i.test(a.description || '') || /ajuste de saldo/i.test(b.description || '');
+
+      if (sameDate || involvesAdjustment) {
+        const pairKey = [a.id, b.id].sort().join(':');
+        if (seenPairs.has(pairKey)) continue;
+        seenPairs.add(pairKey);
+
+        findings.push({
+          id: `dup-${pairKey}`,
+          type: 'possible_duplicate',
+          severity: 'warning',
+          title: involvesAdjustment
+            ? `Possível compensação duplicada (${a.description} / ${b.description})`
+            : `Possível lançamento duplicado (${a.description})`,
+          description: sameDate
+            ? `Dois lançamentos de R$ ${Number(a.amount).toFixed(2).replace('.', ',')} na mesma data (${a.date}): "${a.description}" e "${b.description}".`
+            : `Lançamento "${a.description}" (${a.date}) e "${b.description}" (${b.date}) possuem o mesmo valor de R$ ${Number(a.amount).toFixed(2).replace('.', ',')}.`,
+          amount: Number(a.amount),
+          date: a.date,
+          transactionIds: [a.id, b.id],
+        });
+      }
+    }
+  }
+
+  // 2. Lançamentos órfãos (sem conta e sem cartão)
+  const validAccountIds = new Set(accounts.map(a => a.id));
+  const validCardIds = new Set(creditCards.map(c => c.id));
+  for (const tx of monthTxs) {
+    if (tx.type === 'transfer') continue;
+    const hasAcc = Boolean(tx.accountId && validAccountIds.has(tx.accountId));
+    const hasCard = Boolean(tx.creditCardId && validCardIds.has(tx.creditCardId));
+    if (!hasAcc && !hasCard) {
+      findings.push({
+        id: `orphan-${tx.id}`,
+        type: 'orphan_account',
+        severity: 'error',
+        title: `Lançamento sem conta/cartão (${tx.description})`,
+        description: `O lançamento "${tx.description}" (${tx.date}) não está vinculado a nenhuma conta ou cartão ativo.`,
+        amount: Number(tx.amount),
+        date: tx.date,
+        transactionIds: [tx.id],
+      });
+    }
+  }
+
+  // 3. Transações sem categoria válida (caindo em "Geral") que possuem nano-categoria correspondente
+  const validCategoryIds = new Set(categories.map(c => c.id));
+  const nanoNameToCat = new Map<string, { id: string; name: string }>();
+  categories.forEach(cat => {
+    if (cat.isArchived) return;
+    (cat.nanoCategories || []).forEach(n => {
+      if (n.active !== false) {
+        nanoNameToCat.set(n.name.trim().toLowerCase(), { id: cat.id, name: cat.name });
+      }
+    });
+  });
+
+  for (const tx of monthTxs) {
+    if (tx.type === 'transfer') continue;
+    if (/^Pagamento de Fatura\s*-\s*/i.test(tx.description || '')) continue;
+    const hasValidCat = Boolean(tx.categoryId && validCategoryIds.has(tx.categoryId));
+    if (!hasValidCat) {
+      const cleanDesc = (tx.description || '').replace(/\s*\(\d+\/\d+\)\s*$/, '').trim().toLowerCase();
+      const suggestedCat = nanoNameToCat.get(cleanDesc);
+      if (suggestedCat) {
+        findings.push({
+          id: `cat-${tx.id}`,
+          type: 'missing_category_with_nano',
+          severity: 'info',
+          title: `Item em "Geral" com categoria conhecida (${tx.description})`,
+          description: `"${tx.description}" (${tx.date}) está sem categoria, mas corresponde à subcategoria "${suggestedCat.name}".`,
+          amount: Number(tx.amount),
+          date: tx.date,
+          transactionIds: [tx.id],
+          suggestedCategoryId: suggestedCat.id,
+        });
+      }
+    }
+  }
+
+  // 4. Faturas de cartão marcadas como pagas sem débito correspondente ou com valor divergente
+  const activeCards = creditCards.filter(c => !c.isArchived);
+  for (const card of activeCards) {
+    const cardTxs = monthTxs.filter(t => isSameId(t.creditCardId, card.id));
+    if (cardTxs.length === 0) continue;
+    if (!isInvoicePeriodPaid(card, transactions, year, month)) continue;
+
+    const invoiceTotal = cardTxs.reduce(
+      (sum, t) => sum + (t.type === 'expense' ? Number(t.amount) : -Number(t.amount)),
+      0
+    );
+    if (invoiceTotal <= 0) continue;
+
+    const expectedDesc = `pagamento de fatura - ${card.name.toLowerCase()}`;
+    const debitTx = transactions.find(
+      t =>
+        !t.creditCardId &&
+        (t.description || '').toLowerCase() === expectedDesc &&
+        (t.date.startsWith(periodKey) || (t.notes || '').includes(periodKey))
+    );
+
+    if (!debitTx) {
+      findings.push({
+        id: `inv-missing-${card.id}-${periodKey}`,
+        type: 'invoice_payment_mismatch',
+        severity: 'warning',
+        title: `Fatura paga sem débito na conta (${card.name})`,
+        description: `A fatura de ${card.name} (${periodKey}) está paga (R$ ${invoiceTotal.toFixed(2).replace('.', ',')}), mas não há lançamento "Pagamento de Fatura - ${card.name}" debitado na conta.`,
+        amount: invoiceTotal,
+      });
+    } else if (Math.abs(Number(debitTx.amount) - invoiceTotal) > 0.05) {
+      findings.push({
+        id: `inv-diff-${card.id}-${periodKey}`,
+        type: 'invoice_payment_mismatch',
+        severity: 'warning',
+        title: `Divergência no valor pago da fatura (${card.name})`,
+        description: `Fatura de ${card.name} soma R$ ${invoiceTotal.toFixed(2).replace('.', ',')}, mas o débito na conta está em R$ ${Number(debitTx.amount).toFixed(2).replace('.', ',')}.`,
+        amount: Math.abs(Number(debitTx.amount) - invoiceTotal),
+        date: debitTx.date,
+        transactionIds: [debitTx.id],
+      });
+    }
+  }
+
+  return {
+    periodKey,
+    checkedAt: new Date().toISOString(),
+    totalTransactionsChecked: monthTxs.length,
+    status: findings.length > 0 ? 'warning' : 'ok',
+    findings,
+  };
+}

@@ -1,0 +1,137 @@
+import { describe, it, expect } from 'vitest';
+import { runMonthlyFinancialAudit } from '@/lib/financialAuditor';
+import { Account, Category, CreditCard, Transaction } from '@/types/finance';
+
+const baseAccounts: Account[] = [
+  {
+    id: 'acc-itau',
+    name: 'Itaú',
+    type: 'checking',
+    balance: 2000,
+    initialBalance: 0,
+    color: '#f97316',
+    includeInTotal: true,
+    createdAt: '2026-01-01T00:00:00Z',
+  },
+];
+
+const baseCategories: Category[] = [
+  {
+    id: 'cat-prev',
+    name: 'Previdência',
+    type: 'investment',
+    icon: 'PiggyBank',
+    color: '#0ea5e9',
+    nanoCategories: [{ id: 'n-vgbl', name: 'VGBL' }],
+  },
+];
+
+const baseCards: CreditCard[] = [
+  {
+    id: 'card-carrefour',
+    name: 'Carrefour',
+    brand: 'mastercard',
+    color: '#3b82f6',
+    limit: 5000,
+    closingDay: 2,
+    dueDay: 11,
+    manualInvoiceStatus: { '2026-12': 'paid' },
+    createdAt: '2026-01-01T00:00:00Z',
+  },
+];
+
+const makeTx = (overrides: Partial<Transaction>): Transaction => ({
+  id: 'tx-1',
+  description: 'Teste',
+  amount: 100,
+  date: '2026-12-10',
+  type: 'expense',
+  categoryId: 'cat-prev',
+  accountId: 'acc-itau',
+  paid: true,
+  createdAt: '2026-12-10T00:00:00Z',
+  ...overrides,
+});
+
+describe('runMonthlyFinancialAudit', () => {
+  it('detects duplicate transactions on the same date and adjustment duplicates', () => {
+    const txs: Transaction[] = [
+      makeTx({ id: '1', description: 'VGBL - 2026', amount: 200, date: '2026-12-15' }),
+      makeTx({ id: '2', description: 'Aporte VGBL', amount: 200, date: '2026-12-15' }),
+      makeTx({ id: '3', description: 'Manutenção', amount: 69.9, date: '2026-12-08' }),
+      makeTx({ id: '4', description: 'Ajuste de Saldo', amount: 69.9, date: '2026-12-17' }),
+    ];
+
+    const report = runMonthlyFinancialAudit({
+      transactions: txs,
+      accounts: baseAccounts,
+      creditCards: [],
+      categories: baseCategories,
+      year: 2026,
+      month: 11,
+    });
+
+    expect(report.status).toBe('warning');
+    expect(report.findings.filter(f => f.type === 'possible_duplicate')).toHaveLength(2);
+  });
+
+  it('detects orphan transactions without account or card', () => {
+    const txs: Transaction[] = [
+      makeTx({ id: '1', description: 'Sem Conta', accountId: undefined, creditCardId: undefined }),
+    ];
+
+    const report = runMonthlyFinancialAudit({
+      transactions: txs,
+      accounts: baseAccounts,
+      creditCards: [],
+      categories: baseCategories,
+      year: 2026,
+      month: 11,
+    });
+
+    expect(report.findings.some(f => f.type === 'orphan_account')).toBe(true);
+  });
+
+  it('detects missing category when description matches a known nano-category', () => {
+    const txs: Transaction[] = [
+      makeTx({ id: '1', description: 'VGBL', categoryId: '' }),
+    ];
+
+    const report = runMonthlyFinancialAudit({
+      transactions: txs,
+      accounts: baseAccounts,
+      creditCards: [],
+      categories: baseCategories,
+      year: 2026,
+      month: 11,
+    });
+
+    expect(report.findings.some(f => f.type === 'missing_category_with_nano')).toBe(true);
+  });
+
+  it('detects paid credit card invoice without matching debit in account', () => {
+    const txs: Transaction[] = [
+      makeTx({
+        id: '1',
+        description: 'Compra Cartão',
+        amount: 350,
+        date: '2026-11-20',
+        invoiceDate: '2026-12-11',
+        accountId: undefined,
+        creditCardId: 'card-carrefour',
+        paid: true,
+      }),
+    ];
+
+    const report = runMonthlyFinancialAudit({
+      transactions: txs,
+      accounts: baseAccounts,
+      creditCards: baseCards,
+      categories: baseCategories,
+      year: 2026,
+      month: 11,
+    });
+
+    expect(report.findings.some(f => f.type === 'invoice_payment_mismatch')).toBe(true);
+  });
+});

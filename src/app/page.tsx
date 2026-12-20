@@ -28,6 +28,7 @@ import { UsersManagementView } from '@/components/users/UsersManagementView';
 import { MonitoringView } from '@/components/monitoring/MonitoringView';
 import { MonitoringAlertBanner } from '@/components/monitoring/MonitoringAlertBanner';
 import { BackupAlertBanner } from '@/components/settings/BackupAlertBanner';
+import { AuditAlertBanner } from '@/components/dashboard/AuditAlertBanner';
 import { TransactionModal, TransactionFlowType } from '@/components/transactions/modal/TransactionModal';
 import { BankStatementImporterModal } from '@/components/importer/BankStatementImporterModal';
 import { AlertsDrawer } from '@/components/alerts/AlertsDrawer';
@@ -291,6 +292,7 @@ function DashboardContent() {
           <>
             <MonitoringAlertBanner onOpenMonitoring={() => handleNavigateTab('monitoring')} />
             <BackupAlertBanner onOpenSettings={() => handleNavigateTab('settings')} />
+            <AuditAlertBanner onOpenMonitoring={() => handleNavigateTab('monitoring')} />
           </>
         )}
 

@@ -405,6 +405,37 @@ export async function fetchReadOnlyOwnerId(viewerUserId: string): Promise<string
   }
 }
 
+// Helper com paginação automática para contornar o limite padrão de 1.000 linhas do PostgREST/Supabase
+const fetchAllUserTransactions = async (
+  supabase: NonNullable<ReturnType<typeof getSupabaseClient>>,
+  userId: string
+): Promise<{ data: any[]; error: any | null }> => {
+  const PAGE_SIZE = 1000
+  const MAX_PAGES = 50
+  const allRows: any[] = []
+
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const from = page * PAGE_SIZE
+    const to = from + PAGE_SIZE - 1
+    const { data, error } = await supabase
+      .from('transactions')
+      .select('*')
+      .eq('user_id', userId)
+      .order('id', { ascending: true })
+      .range(from, to)
+
+    if (error) {
+      return { data: allRows, error }
+    }
+    if (!data || data.length === 0) break
+
+    allRows.push(...data)
+    if (data.length < PAGE_SIZE) break
+  }
+
+  return { data: allRows, error: null }
+}
+
 export const fetchAllFromSupabase = async (userId: string) => {
   const supabase = getSupabaseClient()
   if (!supabase) return null
@@ -417,7 +448,7 @@ export const fetchAllFromSupabase = async (userId: string) => {
       supabase.from('credit_cards').select('*').eq('user_id', userId),
       supabase.from('categories').select('*').eq('user_id', userId),
       supabase.from('tags').select('*').eq('user_id', userId),
-      supabase.from('transactions').select('*').eq('user_id', userId),
+      fetchAllUserTransactions(supabase, userId),
       supabase.from('goals').select('*').eq('user_id', userId),
       supabase.from('open_finance_connections').select('*').eq('user_id', userId),
     ])

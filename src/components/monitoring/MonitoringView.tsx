@@ -25,6 +25,7 @@ import {
 } from '@/lib/supabase/syncService';
 import { useFinance } from '@/context/FinanceContext';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
+import { AuditStatusCard } from '@/components/settings/AuditStatusCard';
 import { DbXRayCard, DbUsageStats } from './DbXRayCard';
 import { MonitorRequestsTable } from './MonitorRequestsTable';
 
@@ -182,6 +183,9 @@ export const MonitoringView: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Auditor Financeiro Automático (Nível 1) */}
+      <AuditStatusCard />
 
       {/* Feedback Toast Inline */}
       {savedFeedback && (
