@@ -2,9 +2,17 @@
 
 import React, { useEffect, useState } from 'react';
 import { useFinance } from '@/context/FinanceContext';
-import { runMonthlyFinancialAudit, AuditReport } from '@/lib/financialAuditor';
-import { AuditLogEntry, fetchRecentAuditLogs, saveAuditLog } from '@/lib/supabase/auditLogService';
-import { ShieldCheck, AlertTriangle, RefreshCw, Clock, CheckCircle2, Wand2 } from 'lucide-react';
+import { runMonthlyFinancialAudit, AuditFinding, AuditReport } from '@/lib/financialAuditor';
+import {
+  AuditLogEntry,
+  DismissedAuditFinding,
+  dismissAuditFinding,
+  fetchDismissedAuditFindings,
+  fetchRecentAuditLogs,
+  restoreDismissedAuditFinding,
+  saveAuditLog,
+} from '@/lib/supabase/auditLogService';
+import { ShieldCheck, AlertTriangle, RefreshCw, Clock, CheckCircle2, Wand2, EyeOff, RotateCcw } from 'lucide-react';
 
 export const AuditStatusCard: React.FC = () => {
   const {
@@ -19,21 +27,30 @@ export const AuditStatusCard: React.FC = () => {
   } = useFinance();
 
   const [logs, setLogs] = useState<AuditLogEntry[]>([]);
+  const [dismissedFindings, setDismissedFindings] = useState<DismissedAuditFinding[]>([]);
+  const [showDismissed, setShowDismissed] = useState(false);
   const [liveReport, setLiveReport] = useState<AuditReport | null>(null);
   const [selectedLogId, setSelectedLogId] = useState<string | null>(null);
   const [isRunning, setIsRunning] = useState(false);
   const [fixedCountToast, setFixedCountToast] = useState<number | null>(null);
 
-  const loadLogs = async () => {
-    const data = await fetchRecentAuditLogs(6);
-    setLogs(data);
+  const dismissedIdsSet = new Set(dismissedFindings.map(d => d.findingId));
+  const currentPeriodKey = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}`;
+
+  const loadData = async () => {
+    const [logsData, dismissedData] = await Promise.all([
+      fetchRecentAuditLogs(6),
+      fetchDismissedAuditFindings(),
+    ]);
+    setLogs(logsData);
+    setDismissedFindings(dismissedData);
   };
 
   useEffect(() => {
-    loadLogs();
+    loadData();
   }, []);
 
-  const handleRunAudit = async () => {
+  const handleRunAudit = async (customDismissedIds?: Set<string>) => {
     setIsRunning(true);
     try {
       const report = runMonthlyFinancialAudit({
@@ -43,28 +60,64 @@ export const AuditStatusCard: React.FC = () => {
         categories,
         year: selectedYear,
         month: selectedMonth,
+        dismissedFindingIds: customDismissedIds ?? dismissedIdsSet,
       });
       setLiveReport(report);
+      setSelectedLogId(null);
       if (userId) {
         await saveAuditLog(userId, report, 'manual');
-        await loadLogs();
+        const updatedLogs = await fetchRecentAuditLogs(6);
+        setLogs(updatedLogs);
       }
     } finally {
       setIsRunning(false);
     }
   };
 
+  const handleDismissFinding = async (finding: AuditFinding) => {
+    if (!userId) return;
+    const saved = await dismissAuditFinding(userId, finding, activePeriod || currentPeriodKey);
+    const nextList = saved
+      ? [saved, ...dismissedFindings.filter(d => d.findingId !== finding.id)]
+      : [
+          {
+            id: `local-${finding.id}`,
+            userId,
+            findingId: finding.id,
+            periodKey: activePeriod || currentPeriodKey,
+            title: finding.title,
+            createdAt: new Date().toISOString(),
+          },
+          ...dismissedFindings.filter(d => d.findingId !== finding.id),
+        ];
+    setDismissedFindings(nextList);
+    const nextSet = new Set(nextList.map(d => d.findingId));
+    await handleRunAudit(nextSet);
+  };
+
+  const handleRestoreFinding = async (findingId: string) => {
+    if (!userId) return;
+    await restoreDismissedAuditFinding(userId, findingId);
+    const nextList = dismissedFindings.filter(d => d.findingId !== findingId);
+    setDismissedFindings(nextList);
+    const nextSet = new Set(nextList.map(d => d.findingId));
+    await handleRunAudit(nextSet);
+  };
+
   const selectedLog = selectedLogId ? logs.find(l => l.id === selectedLogId) || null : null;
-  const activeFindings = selectedLog
+  const rawFindings = selectedLog
     ? selectedLog.findings
     : liveReport
     ? liveReport.findings
     : logs[0]?.findings || [];
+  const activeFindings = selectedLog
+    ? rawFindings
+    : rawFindings.filter(f => !dismissedIdsSet.has(f.id));
   const activeStatus = selectedLog
     ? selectedLog.status
-    : liveReport
-    ? liveReport.status
-    : logs[0]?.status || 'ok';
+    : activeFindings.length > 0
+    ? 'warning'
+    : 'ok';
   const activePeriod = selectedLog
     ? selectedLog.periodKey
     : liveReport
@@ -99,6 +152,7 @@ export const AuditStatusCard: React.FC = () => {
         categories,
         year: selectedYear,
         month: selectedMonth,
+        dismissedFindingIds: dismissedIdsSet,
       });
       setLiveReport(report);
       setFixedCountToast(updatedIds.size);
@@ -106,7 +160,8 @@ export const AuditStatusCard: React.FC = () => {
 
       if (userId) {
         await saveAuditLog(userId, report, 'manual');
-        await loadLogs();
+        const updatedLogs = await fetchRecentAuditLogs(6);
+        setLogs(updatedLogs);
       }
     } finally {
       setIsRunning(false);
@@ -160,7 +215,7 @@ export const AuditStatusCard: React.FC = () => {
           )}
           <button
             type="button"
-            onClick={handleRunAudit}
+            onClick={() => handleRunAudit()}
             disabled={isRunning}
             className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
           >
@@ -187,7 +242,7 @@ export const AuditStatusCard: React.FC = () => {
             {activeFindings.map(item => (
               <div
                 key={item.id}
-                className={`p-3 rounded-xl border text-xs ${
+                className={`p-3 rounded-xl border text-xs flex items-start justify-between gap-3 ${
                   item.severity === 'error'
                     ? 'bg-rose-950/30 border-rose-500/30 text-rose-200'
                     : item.severity === 'warning'
@@ -195,8 +250,22 @@ export const AuditStatusCard: React.FC = () => {
                     : 'bg-sky-950/30 border-sky-500/30 text-sky-200'
                 }`}
               >
-                <div className="font-semibold">{item.title}</div>
-                <div className="text-[11px] opacity-85 mt-0.5">{item.description}</div>
+                <div className="min-w-0">
+                  <div className="font-semibold">{item.title}</div>
+                  <div className="text-[11px] opacity-85 mt-0.5">{item.description}</div>
+                </div>
+                {!selectedLog && userId && (
+                  <button
+                    type="button"
+                    onClick={() => handleDismissFinding(item)}
+                    disabled={isRunning}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-950/60 hover:bg-slate-900 border border-current/25 text-[11px] font-medium shrink-0 transition-colors cursor-pointer disabled:opacity-50"
+                    title="Marcar como revisado e não exibir mais este alerta"
+                  >
+                    <EyeOff className="w-3 h-3" />
+                    <span>Ignorar</span>
+                  </button>
+                )}
               </div>
             ))}
           </div>
@@ -211,6 +280,46 @@ export const AuditStatusCard: React.FC = () => {
               ? 'Nenhuma inconsistência registrada na última auditoria.'
               : 'Clique em "Auditar Agora" para verificar o mês atual.'}
           </span>
+        </div>
+      )}
+
+      {/* Alertas ignorados pelo usuário (com opção de restaurar) */}
+      {dismissedFindings.length > 0 && (
+        <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+          <button
+            type="button"
+            onClick={() => setShowDismissed(prev => !prev)}
+            className="text-[11px] font-medium text-slate-400 hover:text-slate-200 transition-colors cursor-pointer flex items-center gap-1.5"
+          >
+            <EyeOff className="w-3 h-3" />
+            <span>
+              {showDismissed ? 'Ocultar' : 'Ver'} alertas ignorados ({dismissedFindings.length})
+            </span>
+          </button>
+          {showDismissed && (
+            <div className="space-y-1">
+              {dismissedFindings.map(d => (
+                <div
+                  key={d.id}
+                  className="flex items-center justify-between gap-2 text-[11px] px-2.5 py-1.5 rounded-lg bg-slate-950/60 border border-slate-800/60 text-slate-400"
+                >
+                  <span className="truncate">
+                    <span className="text-slate-500 mr-1.5">[{d.periodKey}]</span>
+                    {d.title}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleRestoreFinding(d.findingId)}
+                    disabled={isRunning}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] shrink-0 cursor-pointer transition-colors"
+                  >
+                    <RotateCcw className="w-2.5 h-2.5" />
+                    <span>Restaurar</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

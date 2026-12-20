@@ -134,4 +134,33 @@ describe('runMonthlyFinancialAudit', () => {
 
     expect(report.findings.some(f => f.type === 'invoice_payment_mismatch')).toBe(true);
   });
+
+  it('filters out findings that were dismissed by the user', () => {
+    const txs: Transaction[] = [
+      makeTx({ id: 'a1', description: 'Lanche', amount: 15, date: '2026-12-13' }),
+      makeTx({ id: 'a2', description: 'Lanche', amount: 15, date: '2026-12-13' }),
+    ];
+
+    const initial = runMonthlyFinancialAudit({
+      transactions: txs,
+      accounts: baseAccounts,
+      creditCards: [],
+      categories: baseCategories,
+      year: 2026,
+      month: 11,
+    });
+    expect(initial.findings).toHaveLength(1);
+
+    const afterDismiss = runMonthlyFinancialAudit({
+      transactions: txs,
+      accounts: baseAccounts,
+      creditCards: [],
+      categories: baseCategories,
+      year: 2026,
+      month: 11,
+      dismissedFindingIds: [initial.findings[0].id],
+    });
+    expect(afterDismiss.status).toBe('ok');
+    expect(afterDismiss.findings).toHaveLength(0);
+  });
 });

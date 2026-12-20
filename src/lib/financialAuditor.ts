@@ -40,8 +40,13 @@ export function runMonthlyFinancialAudit(params: {
   categories: Category[];
   year: number;
   month: number; // 0-11
+  dismissedFindingIds?: string[] | Set<string>;
 }): AuditReport {
-  const { transactions, accounts, creditCards, categories, year, month } = params;
+  const { transactions, accounts, creditCards, categories, year, month, dismissedFindingIds } = params;
+  const dismissedSet =
+    dismissedFindingIds instanceof Set
+      ? dismissedFindingIds
+      : new Set(dismissedFindingIds || []);
   const periodKey = `${year}-${String(month + 1).padStart(2, '0')}`;
   const findings: AuditFinding[] = [];
 
@@ -202,11 +207,16 @@ export function runMonthlyFinancialAudit(params: {
     }
   }
 
+  const activeFindings =
+    dismissedSet.size > 0
+      ? findings.filter(f => !dismissedSet.has(f.id))
+      : findings;
+
   return {
     periodKey,
     checkedAt: new Date().toISOString(),
     totalTransactionsChecked: monthTxs.length,
-    status: findings.length > 0 ? 'warning' : 'ok',
-    findings,
+    status: activeFindings.length > 0 ? 'warning' : 'ok',
+    findings: activeFindings,
   };
 }

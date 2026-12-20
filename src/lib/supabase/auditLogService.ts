@@ -82,3 +82,95 @@ export async function saveAuditLog(
     return null;
   }
 }
+
+export interface DismissedAuditFinding {
+  id: string;
+  userId: string;
+  findingId: string;
+  periodKey: string;
+  title: string;
+  createdAt: string;
+}
+
+export async function fetchDismissedAuditFindings(): Promise<DismissedAuditFinding[]> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return [];
+
+  try {
+    const { data, error } = await (supabase as any)
+      .from('dismissed_audit_findings')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (error || !Array.isArray(data)) return [];
+
+    return data.map((row: any) => ({
+      id: row.id,
+      userId: row.user_id,
+      findingId: row.finding_id,
+      periodKey: row.period_key || '',
+      title: row.title || '',
+      createdAt: row.created_at,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function dismissAuditFinding(
+  userId: string,
+  finding: AuditFinding,
+  periodKey: string
+): Promise<DismissedAuditFinding | null> {
+  const supabase = getSupabaseClient();
+  if (!supabase || !userId) return null;
+
+  try {
+    const { data, error } = await (supabase as any)
+      .from('dismissed_audit_findings')
+      .upsert(
+        {
+          user_id: userId,
+          finding_id: finding.id,
+          period_key: periodKey,
+          title: finding.title,
+        },
+        { onConflict: 'user_id,finding_id' }
+      )
+      .select()
+      .single();
+
+    if (error || !data) return null;
+
+    return {
+      id: data.id,
+      userId: data.user_id,
+      findingId: data.finding_id,
+      periodKey: data.period_key,
+      title: data.title,
+      createdAt: data.created_at,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function restoreDismissedAuditFinding(
+  userId: string,
+  findingId: string
+): Promise<boolean> {
+  const supabase = getSupabaseClient();
+  if (!supabase || !userId) return false;
+
+  try {
+    const { error } = await (supabase as any)
+      .from('dismissed_audit_findings')
+      .delete()
+      .eq('user_id', userId)
+      .eq('finding_id', findingId);
+
+    return !error;
+  } catch {
+    return false;
+  }
+}

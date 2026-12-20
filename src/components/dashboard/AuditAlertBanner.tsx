@@ -1,7 +1,11 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { fetchRecentAuditLogs, AuditLogEntry } from '@/lib/supabase/auditLogService';
+import {
+  fetchRecentAuditLogs,
+  fetchDismissedAuditFindings,
+  AuditLogEntry,
+} from '@/lib/supabase/auditLogService';
 import { AlertTriangle, X, ShieldCheck } from 'lucide-react';
 
 interface AuditAlertBannerProps {
@@ -10,21 +14,25 @@ interface AuditAlertBannerProps {
 
 export const AuditAlertBanner: React.FC<AuditAlertBannerProps> = ({ onOpenMonitoring }) => {
   const [latestLog, setLatestLog] = useState<AuditLogEntry | null>(null);
+  const [activeCount, setActiveCount] = useState(0);
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
     let mounted = true;
-    fetchRecentAuditLogs(1).then(logs => {
-      if (mounted && logs.length > 0) {
-        setLatestLog(logs[0]);
-      }
+    Promise.all([fetchRecentAuditLogs(1), fetchDismissedAuditFindings()]).then(([logs, ignored]) => {
+      if (!mounted || logs.length === 0) return;
+      const log = logs[0];
+      const ignoredSet = new Set(ignored.map(i => i.findingId));
+      const remaining = (log.findings || []).filter(f => !ignoredSet.has(f.id));
+      setLatestLog(log);
+      setActiveCount(remaining.length);
     });
     return () => {
       mounted = false;
     };
   }, []);
 
-  if (dismissed || !latestLog || latestLog.status !== 'warning' || latestLog.findingsCount === 0) {
+  if (dismissed || !latestLog || latestLog.status !== 'warning' || activeCount === 0) {
     return null;
   }
 
@@ -35,8 +43,8 @@ export const AuditAlertBanner: React.FC<AuditAlertBannerProps> = ({ onOpenMonito
         <span className="truncate">
           <strong>Auditoria ({latestLog.periodKey})</strong> encontrou{' '}
           <strong>
-            {latestLog.findingsCount}{' '}
-            {latestLog.findingsCount === 1 ? 'possível inconsistência' : 'possíveis inconsistências'}
+            {activeCount}{' '}
+            {activeCount === 1 ? 'possível inconsistência' : 'possíveis inconsistências'}
           </strong>{' '}
           nos seus lançamentos.
         </span>
