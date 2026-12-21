@@ -147,7 +147,13 @@ jobs:
                   }
 
                   for (const [uid, userTxs] of byUser.entries()) {
-                    const monthTxs = userTxs.filter(t => !t.ignore_in_totals && ((t.date || "").startsWith(periodKey) || (t.invoice_date || "").startsWith(periodKey)));
+                    const monthTxs = userTxs.filter(t => {
+                      if (t.ignore_in_totals) return false;
+                      if (t.credit_card_id && t.invoice_date) {
+                        return String(t.invoice_date).startsWith(periodKey);
+                      }
+                      return (t.date || "").startsWith(periodKey);
+                    });
                     const findings = [];
                     const seen = new Set();
                     const nonInv = monthTxs.filter(t => !/^Pagamento de Fatura\s*-\s*/i.test(t.description || "") && !t.is_decreasing);
@@ -160,6 +166,13 @@ jobs:
                         if (amtA <= 0 || Math.abs(amtA - amtB) > 0.009) continue;
                         const sameOrigin = a.credit_card_id ? a.credit_card_id === b.credit_card_id : (!b.credit_card_id && a.account_id === b.account_id);
                         if (!sameOrigin) continue;
+                        if (a.credit_card_id && b.credit_card_id) {
+                          if (a.invoice_date && b.invoice_date && a.invoice_date !== b.invoice_date) continue;
+                          if (a.installment_current && b.installment_current && a.installment_current !== b.installment_current) continue;
+                          const instA = (a.description || "").match(/\((\d+)\/(\d+)\)/);
+                          const instB = (b.description || "").match(/\((\d+)\/(\d+)\)/);
+                          if (instA && instB && instA[1] !== instB[1]) continue;
+                        }
                         const isAdj = /ajuste de saldo/i.test(a.description || "") || /ajuste de saldo/i.test(b.description || "");
                         if (a.date === b.date || isAdj) {
                           const pk = [a.id, b.id].sort().join(":");

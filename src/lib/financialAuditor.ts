@@ -80,6 +80,21 @@ export function runMonthlyFinancialAudit(params: {
         : !b.creditCardId && isSameId(a.accountId, b.accountId);
       if (!sameOrigin) continue;
 
+      // Compras parceladas ou com faturas (invoiceDate) diferentes nunca são duplicidade entre si
+      if (a.creditCardId && b.creditCardId) {
+        if (a.invoiceDate && b.invoiceDate && a.invoiceDate !== b.invoiceDate) continue;
+        if (
+          a.installmentCurrent &&
+          b.installmentCurrent &&
+          a.installmentCurrent !== b.installmentCurrent
+        ) {
+          continue;
+        }
+        const instA = (a.description || '').match(/\((\d+)\/(\d+)\)/);
+        const instB = (b.description || '').match(/\((\d+)\/(\d+)\)/);
+        if (instA && instB && instA[1] !== instB[1]) continue;
+      }
+
       const sameDate = a.date === b.date;
       const involvesAdjustment =
         /ajuste de saldo/i.test(a.description || '') || /ajuste de saldo/i.test(b.description || '');

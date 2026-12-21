@@ -185,4 +185,42 @@ describe('runMonthlyFinancialAudit', () => {
     expect(annual.findings.filter(f => f.type === 'possible_duplicate')).toHaveLength(1);
     expect(annual.findings[0].date).toBe('2027-08-15');
   });
+
+  it('does not flag credit card installments with different invoiceDate or installment number as duplicates', () => {
+    const txs: Transaction[] = [
+      makeTx({
+        id: 'p1',
+        description: 'Remédio - Cezar (2/6)',
+        amount: 110.56,
+        date: '2026-12-02',
+        invoiceDate: '2027-01-20',
+        accountId: undefined,
+        creditCardId: 'card-carrefour',
+        installmentCurrent: 2,
+        installmentTotal: 6,
+      }),
+      makeTx({
+        id: 'p2',
+        description: 'Remédio - Cezar (3/6)',
+        amount: 110.56,
+        date: '2026-12-02',
+        invoiceDate: '2027-02-20',
+        accountId: undefined,
+        creditCardId: 'card-carrefour',
+        installmentCurrent: 3,
+        installmentTotal: 6,
+      }),
+    ];
+
+    const report = runMonthlyFinancialAudit({
+      transactions: txs,
+      accounts: baseAccounts,
+      creditCards: baseCards,
+      categories: baseCategories,
+      year: 2027,
+      month: 0,
+    });
+
+    expect(report.findings.filter(f => f.type === 'possible_duplicate')).toHaveLength(0);
+  });
 });

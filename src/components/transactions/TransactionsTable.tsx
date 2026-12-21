@@ -73,6 +73,8 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
   // Estados de Filtro por Coluna
   const [filterStatus, setFilterStatus] = useState<'all' | 'paid' | 'pending'>('all');
   const [filterType, setFilterType] = useState<string>('all');
+  const [filterDateFrom, setFilterDateFrom] = useState<string>('');
+  const [filterDateTo, setFilterDateTo] = useState<string>('');
   const [filterDescription, setFilterDescription] = useState<string>('');
   const [filterCategoryId, setFilterCategoryId] = useState<string>('all');
   const [filterSubcategoryId, setFilterSubcategoryId] = useState<string>('all');
@@ -127,6 +129,8 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
   const hasActiveColumnFilters =
     filterStatus !== 'all' ||
     filterType !== 'all' ||
+    filterDateFrom !== '' ||
+    filterDateTo !== '' ||
     filterDescription.trim() !== '' ||
     filterCategoryId !== 'all' ||
     filterSubcategoryId !== 'all' ||
@@ -136,6 +140,8 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
   const clearAllColumnFilters = () => {
     setFilterStatus('all');
     setFilterType('all');
+    setFilterDateFrom('');
+    setFilterDateTo('');
     setFilterDescription('');
     setFilterCategoryId('all');
     setFilterSubcategoryId('all');
@@ -168,6 +174,14 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
         if (filterType === 'expense' && typeLabel !== 'Despesa') return false;
         if (filterType === 'creditCard' && typeLabel !== 'Despesa Cartão') return false;
         if (filterType === 'transfer' && typeLabel !== 'Transferência') return false;
+      }
+
+      // Filtro de Data (efetiva da transação)
+      if (filterDateFrom || filterDateTo) {
+        const effDate = getTxDate(tx);
+        if (!effDate) return false;
+        if (filterDateFrom && effDate < filterDateFrom) return false;
+        if (filterDateTo && effDate > filterDateTo) return false;
       }
 
       // Filtro de Descrição
@@ -212,7 +226,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
 
       return true;
     });
-  }, [transactions, filterStatus, filterType, filterDescription, filterCategoryId, filterSubcategoryId, filterAccountId, filterCf, categories, accounts, creditCards]);
+  }, [transactions, filterStatus, filterType, filterDateFrom, filterDateTo, filterDescription, filterCategoryId, filterSubcategoryId, filterAccountId, filterCf, categories, accounts, creditCards]);
 
   // 2. Ordenação das transações filtradas
   const sortedTransactions = useMemo(() => {
@@ -943,6 +957,28 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                 <button onClick={() => setFilterType('all')} className="hover:text-white cursor-pointer"><X className="w-3 h-3" /></button>
               </span>
             )}
+            {(filterDateFrom || filterDateTo) && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-500/20 border border-indigo-500/30 text-[11px]">
+                Data:{' '}
+                {filterDateFrom && filterDateTo
+                  ? filterDateFrom === filterDateTo
+                    ? formatDateBR(filterDateFrom)
+                    : `${formatDateBR(filterDateFrom)} até ${formatDateBR(filterDateTo)}`
+                  : filterDateFrom
+                  ? `a partir de ${formatDateBR(filterDateFrom)}`
+                  : `até ${formatDateBR(filterDateTo)}`}
+                <button
+                  onClick={() => {
+                    setFilterDateFrom('');
+                    setFilterDateTo('');
+                    setCurrentPage(1);
+                  }}
+                  className="hover:text-white cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
             {filterDescription.trim() && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-500/20 border border-indigo-500/30 text-[11px]">
                 Descrição: "{filterDescription}"
@@ -1158,20 +1194,98 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
               )}
 
               {/* Coluna: Data */}
-              <th className="py-3 px-2">
-                <button
-                  type="button"
-                  onClick={() => handleSort('date')}
-                  className="hover:text-white transition-colors inline-flex items-center gap-1.5 cursor-pointer font-semibold uppercase"
-                  title="Clique para alternar ordenação por data (Mais recente / Mais antiga)"
-                >
-                  <span>Data</span>
-                  {sortField === 'date' ? (
-                    sortDirection === 'asc' ? <ArrowUp className="w-3.5 h-3.5 text-indigo-400" /> : <ArrowDown className="w-3.5 h-3.5 text-indigo-400" />
-                  ) : (
-                    <ArrowUpDown className="w-3 h-3 text-slate-600 hover:text-slate-400 opacity-60" />
-                  )}
-                </button>
+              <th className="py-3 px-2 relative">
+                <div className="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('date')}
+                    className="hover:text-white transition-colors inline-flex items-center gap-1 cursor-pointer font-semibold uppercase"
+                    title="Clique para alternar ordenação por data (Mais recente / Mais antiga)"
+                  >
+                    <span>Data</span>
+                    {sortField === 'date' ? (
+                      sortDirection === 'asc' ? <ArrowUp className="w-3.5 h-3.5 text-indigo-400" /> : <ArrowDown className="w-3.5 h-3.5 text-indigo-400" />
+                    ) : (
+                      <ArrowUpDown className="w-3 h-3 text-slate-600 hover:text-slate-400 opacity-60" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveFilterDropdown(activeFilterDropdown === 'date' ? null : 'date')}
+                    className={`p-1 rounded hover:bg-slate-800 cursor-pointer transition-colors ${
+                      filterDateFrom || filterDateTo ? 'text-indigo-400 bg-indigo-500/15' : 'text-slate-500 hover:text-slate-300'
+                    }`}
+                    title="Filtrar por data"
+                  >
+                    <Filter className="w-3 h-3" />
+                  </button>
+                </div>
+
+                {activeFilterDropdown === 'date' && (
+                  <>
+                    <div className="fixed inset-0 z-30" onClick={() => setActiveFilterDropdown(null)} />
+                    <div className="absolute left-2 top-full mt-1 w-60 bg-[#1e2330] border border-slate-700 rounded-2xl shadow-2xl z-40 p-3 text-xs normal-case animate-fadeIn space-y-2.5">
+                      <div className="flex items-center justify-between pb-1.5 border-b border-slate-700/70 text-slate-300 font-semibold">
+                        <span>Filtrar Data</span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const today = getLocalDateString();
+                              setFilterDateFrom(today);
+                              setFilterDateTo(today);
+                              setCurrentPage(1);
+                            }}
+                            className="text-[10px] text-indigo-400 hover:text-indigo-300 cursor-pointer"
+                          >
+                            Hoje
+                          </button>
+                          {(filterDateFrom || filterDateTo) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFilterDateFrom('');
+                                setFilterDateTo('');
+                                setCurrentPage(1);
+                              }}
+                              className="text-[10px] text-slate-400 hover:text-white cursor-pointer"
+                            >
+                              Limpar
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <div>
+                          <label className="block text-[10px] text-slate-400 mb-1">De (ou data exata)</label>
+                          <input
+                            type="date"
+                            value={filterDateFrom}
+                            onChange={e => {
+                              setFilterDateFrom(e.target.value);
+                              setCurrentPage(1);
+                            }}
+                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none focus:border-indigo-500"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] text-slate-400 mb-1">Até</label>
+                          <input
+                            type="date"
+                            value={filterDateTo}
+                            onChange={e => {
+                              setFilterDateTo(e.target.value);
+                              setCurrentPage(1);
+                            }}
+                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none focus:border-indigo-500"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
               </th>
 
               {/* Coluna: Descrição */}
