@@ -220,3 +220,49 @@ export function runMonthlyFinancialAudit(params: {
     findings: activeFindings,
   };
 }
+
+/**
+ * Executa auditoria determinística nos 12 meses de um ano inteiro (ex.: 2027).
+ */
+export function runAnnualFinancialAudit(params: {
+  transactions: Transaction[];
+  accounts: Account[];
+  creditCards: CreditCard[];
+  categories: Category[];
+  year: number;
+  dismissedFindingIds?: string[] | Set<string>;
+}): AuditReport {
+  const { transactions, accounts, creditCards, categories, year, dismissedFindingIds } = params;
+  const seenIds = new Set<string>();
+  const allFindings: AuditFinding[] = [];
+  let totalChecked = 0;
+
+  for (let month = 0; month < 12; month++) {
+    const monthly = runMonthlyFinancialAudit({
+      transactions,
+      accounts,
+      creditCards,
+      categories,
+      year,
+      month,
+      dismissedFindingIds,
+    });
+    totalChecked += monthly.totalTransactionsChecked;
+    for (const f of monthly.findings) {
+      if (!seenIds.has(f.id)) {
+        seenIds.add(f.id);
+        allFindings.push(f);
+      }
+    }
+  }
+
+  allFindings.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+
+  return {
+    periodKey: String(year),
+    checkedAt: new Date().toISOString(),
+    totalTransactionsChecked: totalChecked,
+    status: allFindings.length > 0 ? 'warning' : 'ok',
+    findings: allFindings,
+  };
+}

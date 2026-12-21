@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { useFinance } from '@/context/FinanceContext';
-import { runMonthlyFinancialAudit } from '@/lib/financialAuditor';
+import { runAnnualFinancialAudit, runMonthlyFinancialAudit } from '@/lib/financialAuditor';
 import { calculateAccountMonthlyBalance } from '@/lib/accountBalance';
 import { getTransactionInvoicePeriod, isSameId } from '@/lib/invoiceHelpers';
 import { Bot, Send, Loader2, Trash2, Sparkles, AlertCircle } from 'lucide-react';
@@ -19,10 +19,16 @@ interface ChatMessage {
   };
 }
 
-const QUICK_PROMPTS = [
+const MONTHLY_QUICK_PROMPTS = [
   'Explique os alertas encontrados pela auditoria deste mês e o que devo revisar.',
   'Meu saldo real no Itaú é R$ 0,00. Onde está a diferença em relação ao Poupix?',
   'Quais são os 5 maiores gastos deste mês e há algum valor fora do padrão?',
+];
+
+const ANNUAL_QUICK_PROMPTS = [
+  'Quais meses deste ano estão mais apertados ou no vermelho?',
+  'Quais duplicidades ou alertas de auditoria existem neste ano?',
+  'Quais categorias mais pesam no meu planejamento anual e quanto sobra no ano?',
 ];
 
 export const AiAuditorChatCard: React.FC = () => {
@@ -37,13 +43,112 @@ export const AiAuditorChatCard: React.FC = () => {
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
+  const [scope, setScope] = useState<'month' | 'year'>('month');
+  const [targetYear, setTargetYear] = useState<number>(selectedYear);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const periodKey = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}`;
+  const periodKey =
+    scope === 'year'
+      ? String(targetYear)
+      : `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}`;
 
-  // Monta o contexto compactado do mês para envio seguro e econômico em tokens
+  const availableYears = useMemo(() => {
+    const years = new Set<number>([selectedYear, selectedYear + 1]);
+    transactions.forEach(t => {
+      const y = Number((t.invoiceDate || t.date || '').slice(0, 4));
+      if (y >= 2020 && y <= 2100) years.add(y);
+    });
+    return Array.from(years).sort((a, b) => a - b);
+  }, [transactions, selectedYear]);
+
+  // Monta o contexto compactado (mensal ou anual) para envio seguro e econômico em tokens
   const compactContext = useMemo(() => {
+    if (scope === 'year') {
+      const annualAudit = runAnnualFinancialAudit({
+        transactions,
+        accounts,
+        creditCards,
+        categories,
+        year: targetYear,
+      });
+
+      const monthlySummary = Array.from({ length: 12 }, (_, m) => {
+        const key = `${targetYear}-${String(m + 1).padStart(2, '0')}`;
+        let income = 0;
+        let expense = 0;
+        let investment = 0;
+        let txCount = 0;
+
+        transactions.forEach(tx => {
+          if (tx.ignoreInTotals || tx.type === 'transfer') return;
+          if (/^Pagamento de Fatura\s*-\s*/i.test(tx.description || '')) return;
+          const inMonth = tx.creditCardId
+            ? (() => {
+                const card = creditCards.find(c => isSameId(c.id, tx.creditCardId));
+                const p = getTransactionInvoicePeriod(tx, card);
+                return p.year === targetYear && p.month === m;
+              })()
+            : Boolean(tx.date && tx.date.startsWith(key));
+          if (!inMonth) return;
+
+          txCount++;
+          const amt = Number(tx.amount) || 0;
+          const cat = categories.find(c => c.id === tx.categoryId);
+          if (tx.type === 'income') income += amt;
+          else if (cat?.type === 'investment') investment += amt;
+          else expense += amt;
+        });
+
+        return {
+          month: key,
+          income: Number(income.toFixed(2)),
+          expense: Number(expense.toFixed(2)),
+          investment: Number(investment.toFixed(2)),
+          balance: Number((income - expense - investment).toFixed(2)),
+          txCount,
+        };
+      });
+
+      const catTotals = new Map<string, { name: string; type: string; total: number }>();
+      transactions.forEach(tx => {
+        if (tx.ignoreInTotals || tx.type === 'transfer') return;
+        if (/^Pagamento de Fatura\s*-\s*/i.test(tx.description || '')) return;
+        const txYear = tx.creditCardId
+          ? getTransactionInvoicePeriod(tx, creditCards.find(c => isSameId(c.id, tx.creditCardId))).year
+          : Number((tx.date || '').slice(0, 4));
+        if (txYear !== targetYear) return;
+
+        const cat = categories.find(c => c.id === tx.categoryId);
+        const catName = cat?.name || 'Geral';
+        const catType = tx.type === 'income' ? 'income' : cat?.type === 'investment' ? 'investment' : 'expense';
+        const key = `${catType}:${catName}`;
+        const prev = catTotals.get(key) || { name: catName, type: catType, total: 0 };
+        prev.total += Number(tx.amount) || 0;
+        catTotals.set(key, prev);
+      });
+
+      const categoriesAnnualSummary = Array.from(catTotals.values())
+        .map(c => ({ ...c, total: Number(c.total.toFixed(2)) }))
+        .sort((a, b) => b.total - a.total)
+        .slice(0, 30);
+
+      return {
+        mode: 'annual' as const,
+        periodKey: String(targetYear),
+        totalTransactionsChecked: annualAudit.totalTransactionsChecked,
+        monthlySummary,
+        categoriesAnnualSummary,
+        auditStatus: annualAudit.status,
+        auditFindings: annualAudit.findings.map(f => ({
+          title: f.title,
+          description: f.description,
+          amount: f.amount,
+          date: f.date,
+        })),
+      };
+    }
+
     const audit = runMonthlyFinancialAudit({
       transactions,
       accounts,
@@ -91,6 +196,7 @@ export const AiAuditorChatCard: React.FC = () => {
       });
 
     return {
+      mode: 'monthly' as const,
       periodKey,
       accountsSummary,
       auditStatus: audit.status,
@@ -102,7 +208,13 @@ export const AiAuditorChatCard: React.FC = () => {
       })),
       transactions: monthTxs,
     };
-  }, [transactions, accounts, creditCards, categories, selectedYear, selectedMonth, periodKey]);
+  }, [transactions, accounts, creditCards, categories, selectedYear, selectedMonth, periodKey, scope, targetYear]);
+
+  const activeQuickPrompts = scope === 'year' ? ANNUAL_QUICK_PROMPTS : MONTHLY_QUICK_PROMPTS;
+  const contextCountLabel =
+    compactContext.mode === 'annual'
+      ? `${compactContext.totalTransactionsChecked} lançamentos consolidados nos 12 meses de ${targetYear}`
+      : `${compactContext.transactions.length} lançamentos no contexto`;
 
   const handleSend = async (customQuestion?: string) => {
     const q = (customQuestion ?? input).trim();
@@ -164,30 +276,66 @@ export const AiAuditorChatCard: React.FC = () => {
               </span>
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              Pergunte em linguagem natural sobre diferenças de saldo, duplicidades ou gastos do mês ({compactContext.transactions.length} lançamentos no contexto).
+              Pergunte em linguagem natural sobre diferenças de saldo, duplicidades ou planejamento ({contextCountLabel}).
             </p>
           </div>
         </div>
 
-        {messages.length > 0 && (
-          <button
-            type="button"
-            onClick={() => {
-              setMessages([]);
-              setErrorMsg(null);
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white text-xs transition-colors cursor-pointer shrink-0"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span>Limpar</span>
-          </button>
-        )}
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          <div className="inline-flex items-center rounded-xl bg-slate-950 border border-slate-800 p-0.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() => setScope('month')}
+              className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                scope === 'month' ? 'bg-indigo-600/30 text-indigo-200 font-medium' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Mês
+            </button>
+            <button
+              type="button"
+              onClick={() => setScope('year')}
+              className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                scope === 'year' ? 'bg-indigo-600/30 text-indigo-200 font-medium' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Ano Inteiro
+            </button>
+          </div>
+          {scope === 'year' && (
+            <select
+              value={targetYear}
+              onChange={e => setTargetYear(Number(e.target.value))}
+              className="bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-white outline-none focus:border-indigo-500 cursor-pointer"
+              aria-label="Ano da análise de IA"
+            >
+              {availableYears.map(y => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+          )}
+          {messages.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setMessages([]);
+                setErrorMsg(null);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white text-xs transition-colors cursor-pointer shrink-0"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Limpar</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Perguntas rápidas */}
       {messages.length === 0 && (
         <div className="flex flex-wrap gap-2">
-          {QUICK_PROMPTS.map((prompt, idx) => (
+          {activeQuickPrompts.map((prompt, idx) => (
             <button
               key={idx}
               type="button"

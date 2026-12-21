@@ -9,11 +9,22 @@ interface AiAuditorRequestBody {
   question: string;
   history?: ChatHistoryItem[];
   context: {
+    mode?: 'monthly' | 'annual';
     periodKey: string;
-    accountsSummary: Array<{ name: string; type: string; balance: number }>;
+    totalTransactionsChecked?: number;
+    accountsSummary?: Array<{ name: string; type: string; balance: number }>;
+    monthlySummary?: Array<{
+      month: string;
+      income: number;
+      expense: number;
+      investment: number;
+      balance: number;
+      txCount: number;
+    }>;
+    categoriesAnnualSummary?: Array<{ name: string; type: string; total: number }>;
     auditStatus: string;
     auditFindings: Array<{ title: string; description: string; amount?: number; date?: string }>;
-    transactions: Array<{
+    transactions?: Array<{
       date: string;
       desc: string;
       amount: number;
@@ -27,7 +38,7 @@ interface AiAuditorRequestBody {
 }
 
 const SYSTEM_INSTRUCTION = `Você é o Agente Investigador Financeiro do Poupix PRO.
-Sua missão é ajudar o usuário a investigar divergências de saldo, duplicidades, faturas de cartão de crédito e padrões de gastos no mês selecionado.
+Sua missão é ajudar o usuário a investigar divergências de saldo, duplicidades, faturas de cartão de crédito e padrões de gastos/planejamento (tanto no modo Mensal quanto no modo Anual).
 
 Regras obrigatórias:
 1. Responda sempre em Português do Brasil (pt-BR), de forma clara, objetiva e estruturada em tópicos Markdown.
@@ -36,12 +47,13 @@ Regras obrigatórias:
    - Considere APENAS itens com type === "expense" como gastos reais.
    - NUNCA inclua receitas (type === "income") ou transferências entre contas (type === "transfer") em rankings ou somas de gastos.
    - NUNCA inclua "Pagamento de Fatura" em rankings ou somas de gastos (pois as compras individuais do cartão já constam no contexto; incluir o pagamento da fatura geraria dupla contagem).
-4. Quando o usuário informar um saldo real do banco e pedir para achar a diferença:
+4. Quando mode === "annual", use monthlySummary (Jan a Dez), categoriesAnnualSummary e auditFindings para analisar o planejamento do ano inteiro, apontar meses no vermelho, maiores categorias e duplicidades encontradas.
+5. Quando o usuário informar um saldo real do banco e pedir para achar a diferença:
    - Calcule a diferença exata (Saldo Poupix - Saldo Real).
    - Procure lançamentos individuais ou combinações simples de 2 lançamentos que somem exatamente essa diferença.
    - Aponte data, descrição, conta e valor exato dos itens suspeitos.
-5. Destaque valores em reais no formato R$ 1.234,56.
-6. Seja direto e prático: diga exatamente qual lançamento revisar, editar ou excluir.`;
+6. Destaque valores em reais no formato R$ 1.234,56.
+7. Seja direto e prático: diga exatamente qual lançamento ou mês revisar, editar ou excluir.`;
 
 export async function POST(req: NextRequest) {
   try {
@@ -69,7 +81,8 @@ export async function POST(req: NextRequest) {
       parts: [{ text: item.text }],
     }));
 
-    const userPrompt = `CONTEXTO FINANCEIRO DO MÊS (${body.context?.periodKey || 'atual'}):\n${compactContext}\n\nPERGUNTA DO USUÁRIO:\n${question}`;
+    const scopeLabel = body.context?.mode === 'annual' ? 'DO ANO' : 'DO MÊS';
+    const userPrompt = `CONTEXTO FINANCEIRO ${scopeLabel} (${body.context?.periodKey || 'atual'}):\n${compactContext}\n\nPERGUNTA DO USUÁRIO:\n${question}`;
 
     const modelName = 'gemini-3.5-flash-lite';
     const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;

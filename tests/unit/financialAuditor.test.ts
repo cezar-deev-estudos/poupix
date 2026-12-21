@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { runMonthlyFinancialAudit } from '@/lib/financialAuditor';
+import { runAnnualFinancialAudit, runMonthlyFinancialAudit } from '@/lib/financialAuditor';
 import { Account, Category, CreditCard, Transaction } from '@/types/finance';
 
 const baseAccounts: Account[] = [
@@ -162,5 +162,27 @@ describe('runMonthlyFinancialAudit', () => {
     });
     expect(afterDismiss.status).toBe('ok');
     expect(afterDismiss.findings).toHaveLength(0);
+  });
+
+  it('audits all 12 months of a year and detects duplicates across months', () => {
+    const txs: Transaction[] = [
+      makeTx({ id: 'f1', description: 'Financiamento (15/60)', amount: 1590.95, date: '2027-08-15' }),
+      makeTx({ id: 'f2', description: 'Financiamento', amount: 1590.95, date: '2027-08-15' }),
+      makeTx({ id: 'f3', description: 'Seguro', amount: 270.1, date: '2027-03-10' }),
+    ];
+
+    const annual = runAnnualFinancialAudit({
+      transactions: txs,
+      accounts: baseAccounts,
+      creditCards: [],
+      categories: baseCategories,
+      year: 2027,
+    });
+
+    expect(annual.periodKey).toBe('2027');
+    expect(annual.totalTransactionsChecked).toBe(3);
+    expect(annual.status).toBe('warning');
+    expect(annual.findings.filter(f => f.type === 'possible_duplicate')).toHaveLength(1);
+    expect(annual.findings[0].date).toBe('2027-08-15');
   });
 });

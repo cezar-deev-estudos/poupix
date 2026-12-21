@@ -47,4 +47,56 @@ describe('Cash Flow Projections Engine', () => {
     expect(projections[0].netFlow).toBe(5500);
     expect(projections[0].accumulatedBalance).toBe(10500);
   });
+
+  it('deve ignorar ignoreInTotals e Pagamento de Fatura para alinhar com o Relatório Anual', () => {
+    const txs: Transaction[] = [
+      {
+        id: 'inc-1',
+        description: 'Salário',
+        amount: 5000,
+        date: '2027-01-05',
+        type: 'income',
+        categoryId: 'cat-sal',
+        paid: false,
+        createdAt: '2027-01-01',
+      },
+      {
+        id: 'exp-1',
+        description: 'Aluguel',
+        amount: 2000,
+        date: '2027-01-10',
+        type: 'expense',
+        categoryId: 'cat-mor',
+        paid: false,
+        createdAt: '2027-01-01',
+      },
+      {
+        id: 'ign-1',
+        description: 'Despesa Ignorada',
+        amount: 579.38,
+        date: '2027-01-12',
+        type: 'expense',
+        categoryId: 'cat-mor',
+        paid: false,
+        ignoreInTotals: true,
+        createdAt: '2027-01-01',
+      },
+      {
+        id: 'inv-1',
+        description: 'Pagamento de Fatura - Itaú',
+        amount: 900,
+        date: '2027-01-15',
+        type: 'expense',
+        categoryId: 'cat-mor',
+        paid: false,
+        createdAt: '2027-01-01',
+      },
+    ];
+
+    const projections = calculateCashFlowProjections(1000, txs, 12, 2027);
+    expect(projections[0].projectedIncome).toBe(5000);
+    expect(projections[0].projectedExpense).toBe(2000);
+    expect(projections[0].netFlow).toBe(3000);
+    expect(projections[0].accumulatedBalance).toBe(4000);
+  });
 });

@@ -1,6 +1,8 @@
-import { Transaction, CashFlowMonthProjection } from '@/types/finance';
+import { CreditCard, Transaction, CashFlowMonthProjection } from '@/types/finance';
+import { getTransactionInvoicePeriod, isSameId } from './invoiceHelpers';
 
 const MONTH_NAMES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+const INVOICE_PAYMENT_REGEX = /^Pagamento de Fatura\s*-\s*/i;
 
 /**
  * Calcula a projeção de fluxo de caixa mês a mês para até N meses futuros.
@@ -14,22 +16,27 @@ export function calculateCashFlowProjections(
   currentBalance: number,
   transactions: Transaction[],
   projectionMonthsCount: number = 12,
-  targetCalendarYear?: number
+  targetCalendarYear?: number,
+  creditCards: CreditCard[] = []
 ): CashFlowMonthProjection[] {
   const now = new Date();
   const currentMonth = now.getMonth();
   const currentYear = now.getFullYear();
 
+  const validTransactions = transactions.filter(
+    t => !t.ignoreInTotals && t.type !== 'transfer' && !INVOICE_PAYMENT_REGEX.test(t.description || '')
+  );
+
   // 1. Identificar transações recorrentes ativas
-  const recurringIncomes = transactions.filter(t => t.type === 'income' && t.isRecurring);
-  const recurringExpenses = transactions.filter(t => t.type === 'expense' && t.isRecurring);
+  const recurringIncomes = validTransactions.filter(t => t.type === 'income' && t.isRecurring);
+  const recurringExpenses = validTransactions.filter(t => t.type === 'expense' && t.isRecurring);
 
   const recurringIncomeTotal = recurringIncomes.reduce((sum, t) => sum + t.amount, 0);
   const recurringExpenseTotal = recurringExpenses.reduce((sum, t) => sum + t.amount, 0);
 
   // 2. Média histórica de receitas/despesas não recorrentes do mês atual
-  const nonRecurringIncomes = transactions.filter(t => t.type === 'income' && !t.isRecurring && !t.installmentTotal);
-  const nonRecurringExpenses = transactions.filter(t => t.type === 'expense' && !t.isRecurring && !t.installmentTotal && !t.creditCardId);
+  const nonRecurringIncomes = validTransactions.filter(t => t.type === 'income' && !t.isRecurring && !t.installmentTotal);
+  const nonRecurringExpenses = validTransactions.filter(t => t.type === 'expense' && !t.isRecurring && !t.installmentTotal && !t.creditCardId);
 
   const baseExtraIncome = nonRecurringIncomes.reduce((sum, t) => sum + t.amount, 0);
   const baseExtraExpense = nonRecurringExpenses.reduce((sum, t) => sum + t.amount, 0);
@@ -44,21 +51,16 @@ export function calculateCashFlowProjections(
     const targetYear = targetCalendarYear ? targetCalendarYear : currentYear + Math.floor((currentMonth + i) / 12);
     const monthLabel = `${MONTH_NAMES[targetMonthIndex]}/${String(targetYear).slice(2)}`;
 
-    // Buscar transações reais já cadastradas para este mês/ano específico
-    const monthTxs = transactions.filter(t => {
-      let tYear: number;
-      let tMonthIndex: number;
-      if (t.creditCardId && t.invoiceDate) {
-        const [y, m] = t.invoiceDate.split('-').map(Number);
-        tYear = y;
-        tMonthIndex = m - 1;
-      } else {
-        if (!t.date) return false;
-        const [tY, tM] = t.date.split('-').map(Number);
-        tYear = tY;
-        tMonthIndex = tM - 1;
+    // Buscar transações reais já cadastradas para este mês/ano específico (mesma regra do Relatório Anual)
+    const monthTxs = validTransactions.filter(t => {
+      if (t.creditCardId) {
+        const card = creditCards.find(c => isSameId(c.id, t.creditCardId));
+        const period = getTransactionInvoicePeriod(t, card);
+        return period.year === targetYear && period.month === targetMonthIndex;
       }
-      return tYear === targetYear && tMonthIndex === targetMonthIndex;
+      if (!t.date) return false;
+      const [tY, tM] = t.date.split('-').map(Number);
+      return tY === targetYear && tM - 1 === targetMonthIndex;
     });
 
     // Separar por tipo

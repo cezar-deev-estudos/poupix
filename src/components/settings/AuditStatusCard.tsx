@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useFinance } from '@/context/FinanceContext';
-import { runMonthlyFinancialAudit, AuditFinding, AuditReport } from '@/lib/financialAuditor';
+import { runAnnualFinancialAudit, runMonthlyFinancialAudit, AuditFinding, AuditReport } from '@/lib/financialAuditor';
 import {
   AuditLogEntry,
   DismissedAuditFinding,
@@ -29,13 +29,27 @@ export const AuditStatusCard: React.FC = () => {
   const [logs, setLogs] = useState<AuditLogEntry[]>([]);
   const [dismissedFindings, setDismissedFindings] = useState<DismissedAuditFinding[]>([]);
   const [showDismissed, setShowDismissed] = useState(false);
+  const [scope, setScope] = useState<'month' | 'year'>('month');
+  const [targetYear, setTargetYear] = useState<number>(selectedYear);
   const [liveReport, setLiveReport] = useState<AuditReport | null>(null);
   const [selectedLogId, setSelectedLogId] = useState<string | null>(null);
   const [isRunning, setIsRunning] = useState(false);
   const [fixedCountToast, setFixedCountToast] = useState<number | null>(null);
 
   const dismissedIdsSet = new Set(dismissedFindings.map(d => d.findingId));
-  const currentPeriodKey = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}`;
+  const currentPeriodKey =
+    scope === 'year'
+      ? String(targetYear)
+      : `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}`;
+
+  const availableYears = useMemo(() => {
+    const years = new Set<number>([selectedYear, selectedYear + 1]);
+    transactions.forEach(t => {
+      const y = Number((t.invoiceDate || t.date || '').slice(0, 4));
+      if (y >= 2020 && y <= 2100) years.add(y);
+    });
+    return Array.from(years).sort((a, b) => a - b);
+  }, [transactions, selectedYear]);
 
   const loadData = async () => {
     const [logsData, dismissedData] = await Promise.all([
@@ -50,18 +64,32 @@ export const AuditStatusCard: React.FC = () => {
     loadData();
   }, []);
 
+  const executeAudit = (txList: typeof transactions, customDismissedIds?: Set<string>) => {
+    const ignored = customDismissedIds ?? dismissedIdsSet;
+    return scope === 'year'
+      ? runAnnualFinancialAudit({
+          transactions: txList,
+          accounts,
+          creditCards,
+          categories,
+          year: targetYear,
+          dismissedFindingIds: ignored,
+        })
+      : runMonthlyFinancialAudit({
+          transactions: txList,
+          accounts,
+          creditCards,
+          categories,
+          year: selectedYear,
+          month: selectedMonth,
+          dismissedFindingIds: ignored,
+        });
+  };
+
   const handleRunAudit = async (customDismissedIds?: Set<string>) => {
     setIsRunning(true);
     try {
-      const report = runMonthlyFinancialAudit({
-        transactions,
-        accounts,
-        creditCards,
-        categories,
-        year: selectedYear,
-        month: selectedMonth,
-        dismissedFindingIds: customDismissedIds ?? dismissedIdsSet,
-      });
+      const report = executeAudit(transactions, customDismissedIds);
       setLiveReport(report);
       setSelectedLogId(null);
       if (userId) {
@@ -145,15 +173,7 @@ export const AuditStatusCard: React.FC = () => {
       const patchedTxs = transactions.map(t =>
         updatedIds.has(t.id) ? { ...t, categoryId: updatedIds.get(t.id)! } : t
       );
-      const report = runMonthlyFinancialAudit({
-        transactions: patchedTxs,
-        accounts,
-        creditCards,
-        categories,
-        year: selectedYear,
-        month: selectedMonth,
-        dismissedFindingIds: dismissedIdsSet,
-      });
+      const report = executeAudit(patchedTxs);
       setLiveReport(report);
       setFixedCountToast(updatedIds.size);
       setTimeout(() => setFixedCountToast(null), 4000);
@@ -201,6 +221,40 @@ export const AuditStatusCard: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          <div className="inline-flex items-center rounded-xl bg-slate-950 border border-slate-800 p-0.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() => setScope('month')}
+              className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                scope === 'month' ? 'bg-slate-800 text-white font-medium' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Mês
+            </button>
+            <button
+              type="button"
+              onClick={() => setScope('year')}
+              className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                scope === 'year' ? 'bg-slate-800 text-white font-medium' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Ano Inteiro
+            </button>
+          </div>
+          {scope === 'year' && (
+            <select
+              value={targetYear}
+              onChange={e => setTargetYear(Number(e.target.value))}
+              className="bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-white outline-none focus:border-emerald-500 cursor-pointer"
+              aria-label="Ano da auditoria"
+            >
+              {availableYears.map(y => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+          )}
           {fixableCategoryFindings.length > 0 && (
             <button
               type="button"
@@ -251,7 +305,14 @@ export const AuditStatusCard: React.FC = () => {
                 }`}
               >
                 <div className="min-w-0">
-                  <div className="font-semibold">{item.title}</div>
+                  <div className="font-semibold flex items-center gap-2 flex-wrap">
+                    <span>{item.title}</span>
+                    {item.date && activePeriod.length === 4 && (
+                      <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-950/70 border border-current/20">
+                        {item.date.slice(0, 7)}
+                      </span>
+                    )}
+                  </div>
                   <div className="text-[11px] opacity-85 mt-0.5">{item.description}</div>
                 </div>
                 {!selectedLog && userId && (
