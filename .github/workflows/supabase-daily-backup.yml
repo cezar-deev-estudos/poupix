@@ -174,7 +174,9 @@ jobs:
                           if (instA && instB && instA[1] !== instB[1]) continue;
                         }
                         const isAdj = /ajuste de saldo/i.test(a.description || "") || /ajuste de saldo/i.test(b.description || "");
-                        if (a.date === b.date || isAdj) {
+                        const diffDays = a.date && b.date ? Math.round(Math.abs(new Date(`${a.date}T12:00:00Z`).getTime() - new Date(`${b.date}T12:00:00Z`).getTime()) / 86400000) : 999;
+                        const sameDesc = (a.description || "").trim().toLowerCase() !== "" && (a.description || "").trim().toLowerCase() === (b.description || "").trim().toLowerCase();
+                        if (a.date === b.date || (diffDays >= 1 && diffDays <= 5 && sameDesc) || isAdj) {
                           const pk = [a.id, b.id].sort().join(":");
                           if (seen.has(pk)) continue;
                           seen.add(pk);

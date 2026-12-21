@@ -223,4 +223,26 @@ describe('runMonthlyFinancialAudit', () => {
 
     expect(report.findings.filter(f => f.type === 'possible_duplicate')).toHaveLength(0);
   });
+
+  it('detects duplicate transactions up to 5 days apart when description and value match', () => {
+    const txs: Transaction[] = [
+      makeTx({ id: 's1', description: 'Seguro de Vida - Itaú', amount: 20, date: '2027-01-10' }),
+      makeTx({ id: 's2', description: 'Seguro de Vida - Itaú', amount: 20, date: '2027-01-15' }),
+      makeTx({ id: 's3', description: 'Outro Gasto', amount: 20, date: '2027-01-11' }),
+      makeTx({ id: 's4', description: 'Seguro de Vida - Itaú', amount: 20, date: '2027-01-25' }),
+    ];
+
+    const report = runMonthlyFinancialAudit({
+      transactions: txs,
+      accounts: baseAccounts,
+      creditCards: [],
+      categories: baseCategories,
+      year: 2027,
+      month: 0,
+    });
+
+    const dups = report.findings.filter(f => f.type === 'possible_duplicate');
+    expect(dups).toHaveLength(1);
+    expect(dups[0].title).toContain('Seguro de Vida - Itaú');
+  });
 });

@@ -50,6 +50,26 @@ export function runMonthlyFinancialAudit(params: {
   const periodKey = `${year}-${String(month + 1).padStart(2, '0')}`;
   const findings: AuditFinding[] = [];
 
+  const getCategoryPath = (categoryId?: string): string => {
+    if (!categoryId) return 'Geral';
+    const cat = categories.find(c => isSameId(c.id, categoryId));
+    if (!cat) return 'Geral';
+    if (cat.parentId) {
+      const parent = categories.find(c => isSameId(c.id, cat.parentId));
+      return parent ? `${parent.name} > ${cat.name}` : cat.name;
+    }
+    return cat.name;
+  };
+
+  const getOriginLabel = (tx: Transaction): string => {
+    if (tx.creditCardId) {
+      const card = creditCards.find(c => isSameId(c.id, tx.creditCardId));
+      return card ? `Cartão ${card.name}` : 'Cartão';
+    }
+    const acc = accounts.find(a => isSameId(a.id, tx.accountId));
+    return acc?.name || 'Sem conta';
+  };
+
   // Transações do mês selecionado (conta pela data; cartão pela fatura)
   const monthTxs = transactions.filter(tx => {
     if (tx.ignoreInTotals) return false;
@@ -96,13 +116,35 @@ export function runMonthlyFinancialAudit(params: {
       }
 
       const sameDate = a.date === b.date;
+      const diffDays =
+        a.date && b.date
+          ? Math.round(
+              Math.abs(new Date(`${a.date}T12:00:00Z`).getTime() - new Date(`${b.date}T12:00:00Z`).getTime()) /
+                86400000
+            )
+          : 999;
+      const sameDesc =
+        (a.description || '').trim().toLowerCase() !== '' &&
+        (a.description || '').trim().toLowerCase() === (b.description || '').trim().toLowerCase();
+      const nearDateSameDesc = diffDays >= 1 && diffDays <= 5 && sameDesc;
       const involvesAdjustment =
         /ajuste de saldo/i.test(a.description || '') || /ajuste de saldo/i.test(b.description || '');
 
-      if (sameDate || involvesAdjustment) {
+      if (sameDate || nearDateSameDesc || involvesAdjustment) {
         const pairKey = [a.id, b.id].sort().join(':');
         if (seenPairs.has(pairKey)) continue;
         seenPairs.add(pairKey);
+
+        const catA = getCategoryPath(a.categoryId);
+        const catB = getCategoryPath(b.categoryId);
+        const catLabel = catA === catB ? catA : `${catA} / ${catB}`;
+        const originLabel = getOriginLabel(a);
+        const noteA = (a.notes || '').trim();
+        const noteB = (b.notes || '').trim();
+        const notesSuffix =
+          noteA || noteB
+            ? ` • Obs: "${noteA || 'sem obs'}" / "${noteB || 'sem obs'}"`
+            : '';
 
         findings.push({
           id: `dup-${pairKey}`,
@@ -112,8 +154,10 @@ export function runMonthlyFinancialAudit(params: {
             ? `Possível compensação duplicada (${a.description} / ${b.description})`
             : `Possível lançamento duplicado (${a.description})`,
           description: sameDate
-            ? `Dois lançamentos de R$ ${Number(a.amount).toFixed(2).replace('.', ',')} na mesma data (${a.date}): "${a.description}" e "${b.description}".`
-            : `Lançamento "${a.description}" (${a.date}) e "${b.description}" (${b.date}) possuem o mesmo valor de R$ ${Number(a.amount).toFixed(2).replace('.', ',')}.`,
+            ? `Dois lançamentos de R$ ${Number(a.amount).toFixed(2).replace('.', ',')} na mesma data (${a.date}): "${a.description}" e "${b.description}" • ${catLabel} • ${originLabel}${notesSuffix}.`
+            : nearDateSameDesc
+            ? `Dois lançamentos idênticos de R$ ${Number(a.amount).toFixed(2).replace('.', ',')} com ${diffDays} ${diffDays === 1 ? 'dia' : 'dias'} de diferença (${a.date} e ${b.date}): "${a.description}" • ${catLabel} • ${originLabel}${notesSuffix}.`
+            : `Lançamento "${a.description}" (${a.date}) e "${b.description}" (${b.date}) possuem o mesmo valor de R$ ${Number(a.amount).toFixed(2).replace('.', ',')} • ${catLabel} • ${originLabel}${notesSuffix}.`,
           amount: Number(a.amount),
           date: a.date,
           transactionIds: [a.id, b.id],
