@@ -9,10 +9,18 @@ interface AiAuditorRequestBody {
   question: string;
   history?: ChatHistoryItem[];
   context: {
-    mode?: 'monthly' | 'annual';
+    mode?: 'all' | 'monthly' | 'annual';
     periodKey: string;
     totalTransactionsChecked?: number;
     accountsSummary?: Array<{ name: string; type: string; balance: number }>;
+    yearlySummary?: Array<{
+      year: number;
+      income: number;
+      expense: number;
+      investment: number;
+      balance: number;
+      txCount: number;
+    }>;
     monthlySummary?: Array<{
       month: string;
       income: number;
@@ -47,7 +55,7 @@ Regras obrigatórias:
    - Considere APENAS itens com type === "expense" como gastos reais.
    - NUNCA inclua receitas (type === "income") ou transferências entre contas (type === "transfer") em rankings ou somas de gastos.
    - NUNCA inclua "Pagamento de Fatura" em rankings ou somas de gastos (pois as compras individuais do cartão já constam no contexto; incluir o pagamento da fatura geraria dupla contagem).
-4. Quando mode === "annual", use monthlySummary (Jan a Dez), categoriesAnnualSummary e auditFindings para analisar o planejamento do ano inteiro, apontar meses no vermelho, maiores categorias e duplicidades encontradas.
+4. Quando mode === "annual" ou mode === "all", use yearlySummary, monthlySummary, categoriesAnnualSummary, accountsSummary e auditFindings para analisar o planejamento geral ou anual, comparar anos, apontar meses no vermelho, maiores categorias e duplicidades encontradas.
 5. Quando o usuário informar um saldo real do banco e pedir para achar a diferença:
    - Calcule a diferença exata (Saldo Poupix - Saldo Real).
    - Procure lançamentos individuais ou combinações simples de 2 lançamentos que somem exatamente essa diferença.
@@ -81,7 +89,12 @@ export async function POST(req: NextRequest) {
       parts: [{ text: item.text }],
     }));
 
-    const scopeLabel = body.context?.mode === 'annual' ? 'DO ANO' : 'DO MÊS';
+    const scopeLabel =
+      body.context?.mode === 'all'
+        ? 'GERAL (TODOS OS PERÍODOS)'
+        : body.context?.mode === 'annual'
+        ? 'DO ANO'
+        : 'DO MÊS';
     const userPrompt = `CONTEXTO FINANCEIRO ${scopeLabel} (${body.context?.periodKey || 'atual'}):\n${compactContext}\n\nPERGUNTA DO USUÁRIO:\n${question}`;
 
     const modelName = 'gemini-3.5-flash-lite';

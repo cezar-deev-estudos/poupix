@@ -27,6 +27,7 @@ import { useFinance } from '@/context/FinanceContext';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { AuditStatusCard } from '@/components/settings/AuditStatusCard';
 import { AiAuditorChatCard } from '@/components/monitoring/AiAuditorChatCard';
+import { AiUsageCard } from '@/components/monitoring/AiUsageCard';
 import { DbXRayCard, DbUsageStats } from './DbXRayCard';
 import { MonitorRequestsTable } from './MonitorRequestsTable';
 
@@ -190,6 +191,9 @@ export const MonitoringView: React.FC = () => {
 
       {/* Agente Investigador de IA - Gemini (Nível 2) */}
       <AiAuditorChatCard />
+
+      {/* Telemetria de Consumo de Tokens da IA */}
+      <AiUsageCard />
 
       {/* Feedback Toast Inline */}
       {savedFeedback && (

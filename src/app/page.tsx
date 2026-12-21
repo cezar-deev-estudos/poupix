@@ -26,6 +26,7 @@ import { VaultView } from '@/components/vault/VaultView';
 import { SettingsView } from '@/components/settings/SettingsView';
 import { UsersManagementView } from '@/components/users/UsersManagementView';
 import { MonitoringView } from '@/components/monitoring/MonitoringView';
+import { FloatingAiAssistant } from '@/components/monitoring/FloatingAiAssistant';
 import { MonitoringAlertBanner } from '@/components/monitoring/MonitoringAlertBanner';
 import { BackupAlertBanner } from '@/components/settings/BackupAlertBanner';
 import { AuditAlertBanner } from '@/components/dashboard/AuditAlertBanner';
@@ -662,6 +663,8 @@ function DashboardContent() {
           setIsAlertsDrawerOpen(false);
         }}
       />
+
+      <FloatingAiAssistant />
 
     </div>
   );
