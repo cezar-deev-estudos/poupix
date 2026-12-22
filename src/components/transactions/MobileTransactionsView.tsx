@@ -1149,40 +1149,40 @@ export const MobileTransactionsView: React.FC<MobileTransactionsViewProps> = ({
             </button>
           </div>
         ) : (
-          <div className="bg-[#242732] border border-slate-700/60 rounded-3xl p-4 shadow-xl flex items-center justify-between animate-fadeIn">
-            {/* Saldo Atual */}
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-2xl bg-slate-800/80 border border-slate-700/80 flex items-center justify-center text-slate-400">
-                <Briefcase className="w-4 h-4" />
+          <div className="grid grid-cols-2 gap-3 animate-fadeIn">
+            {/* Receitas */}
+            <button
+              type="button"
+              onClick={() => setActiveTypeFilter('income')}
+              className="bg-[#242732] border border-slate-700/60 hover:border-emerald-500/40 rounded-3xl p-3.5 shadow-xl flex items-center gap-3 text-left transition-all cursor-pointer active:scale-[0.98]"
+            >
+              <div className="w-9 h-9 rounded-full bg-emerald-500 flex items-center justify-center text-slate-950 shrink-0">
+                <ArrowUp className="w-4 h-4 stroke-[2.5]" />
               </div>
-              <div>
-                <span className="text-[11px] text-slate-400 block font-medium">Saldo atual</span>
-                <span
-                  className={`text-sm font-bold block ${
-                    summary.totalBalance >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                  }`}
-                >
-                  {displayVal(summary.totalBalance)}
+              <div className="min-w-0">
+                <span className="text-[11px] text-slate-400 block font-medium">Receitas</span>
+                <span className="text-sm font-bold text-white block truncate">
+                  {displayVal(totalIncome)}
                 </span>
               </div>
-            </div>
+            </button>
 
-            {/* Balanço Mensal */}
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-2xl bg-slate-800/80 border border-slate-700/80 flex items-center justify-center text-slate-400">
-                <Briefcase className="w-4 h-4" />
+            {/* Despesas */}
+            <button
+              type="button"
+              onClick={() => setActiveTypeFilter('expense')}
+              className="bg-[#242732] border border-slate-700/60 hover:border-rose-500/40 rounded-3xl p-3.5 shadow-xl flex items-center gap-3 text-left transition-all cursor-pointer active:scale-[0.98]"
+            >
+              <div className="w-9 h-9 rounded-full bg-rose-500 flex items-center justify-center text-white shrink-0">
+                <ArrowDown className="w-4 h-4 stroke-[2.5]" />
               </div>
-              <div>
-                <span className="text-[11px] text-slate-400 block font-medium">Balanço mensal</span>
-                <span
-                  className={`text-sm font-bold block ${
-                    summary.monthlySavings >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                  }`}
-                >
-                  {displayVal(summary.monthlySavings)}
+              <div className="min-w-0">
+                <span className="text-[11px] text-slate-400 block font-medium">Despesas</span>
+                <span className="text-sm font-bold text-white block truncate">
+                  {displayVal(totalExpense)}
                 </span>
               </div>
-            </div>
+            </button>
           </div>
         )}
       </div>

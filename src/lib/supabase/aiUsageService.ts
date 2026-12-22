@@ -7,6 +7,8 @@ export interface AiUsageLogEntry {
   promptTokens: number;
   outputTokens: number;
   totalTokens: number;
+  question?: string;
+  answer?: string;
   createdAt: string;
 }
 
@@ -29,6 +31,8 @@ export async function logAiUsage(params: {
   promptTokens: number;
   outputTokens: number;
   totalTokens: number;
+  question?: string;
+  answer?: string;
 }): Promise<boolean> {
   const supabase = getSupabaseClient();
   if (!supabase || !params.userId) return false;
@@ -41,7 +45,54 @@ export async function logAiUsage(params: {
       prompt_tokens: params.promptTokens,
       output_tokens: params.outputTokens,
       total_tokens: params.totalTokens,
+      question: params.question || null,
+      answer: params.answer || null,
     });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchRecentAiSearches(limit: number = 5): Promise<AiUsageLogEntry[]> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return [];
+
+  try {
+    const { data, error } = await (supabase as any)
+      .from('ai_usage_logs')
+      .select('*')
+      .not('question', 'is', null)
+      .order('created_at', { ascending: false })
+      .limit(limit);
+
+    if (error || !Array.isArray(data)) return [];
+
+    return data.map((row: any) => ({
+      id: row.id,
+      model: row.model || 'gemini-3.5-flash-lite',
+      scope: row.scope || 'all',
+      promptTokens: Number(row.prompt_tokens) || 0,
+      outputTokens: Number(row.output_tokens) || 0,
+      totalTokens: Number(row.total_tokens) || 0,
+      question: row.question || '',
+      answer: row.answer || '',
+      createdAt: String(row.created_at || ''),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function deleteAiSearch(id: string): Promise<boolean> {
+  const supabase = getSupabaseClient();
+  if (!supabase || !id) return false;
+
+  try {
+    const { error } = await (supabase as any)
+      .from('ai_usage_logs')
+      .delete()
+      .eq('id', id);
     return !error;
   } catch {
     return false;

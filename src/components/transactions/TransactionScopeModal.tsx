@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils';
 import { Transaction } from '@/types/finance';
@@ -26,6 +26,15 @@ export const TransactionScopeModal: React.FC<TransactionScopeModalProps> = ({
   onConfirm,
   onCancel,
 }) => {
+  const isEdit = actionType === 'edit';
+  const isSingleDeleteLocked = !isEdit && Boolean(transaction?.paid);
+
+  useEffect(() => {
+    if (isOpen && isSingleDeleteLocked && selectedMode === 'single') {
+      onSelectMode('following');
+    }
+  }, [isOpen, isSingleDeleteLocked, selectedMode, onSelectMode]);
+
   if (!isOpen || !transaction) return null;
 
   const isInstallment = !!(
@@ -41,7 +50,6 @@ export const TransactionScopeModal: React.FC<TransactionScopeModalProps> = ({
     return 'Despesa Fixa';
   };
 
-  const isEdit = actionType === 'edit';
   const itemTypeLabel = getItemLabel();
   const title = isEdit ? `Editar ${itemTypeLabel}` : `Excluir ${itemTypeLabel}`;
   const question = isEdit
@@ -54,6 +62,8 @@ export const TransactionScopeModal: React.FC<TransactionScopeModalProps> = ({
 
   const singleDesc = isEdit
     ? 'Altera somente as informações do mês selecionado.'
+    : isSingleDeleteLocked
+    ? 'Bloqueado: este lançamento já está pago e não pode ser excluído.'
     : 'Remove somente o lançamento do mês selecionado.';
 
   const followingTitle = isInstallment
@@ -62,15 +72,15 @@ export const TransactionScopeModal: React.FC<TransactionScopeModalProps> = ({
 
   const followingDesc = isEdit
     ? 'Aplica as novas alterações neste lançamento e nos próximos.'
-    : 'Cancela os lançamentos futuros não pagos desta série.';
+    : 'Exclui apenas os lançamentos futuros pendentes (itens já pagos são mantidos).';
 
   const allTitle = isInstallment
     ? 'Todas as parcelas'
-    : isEdit ? 'Todos os lançamentos da série' : 'Todas as despesas da série';
+    : isEdit ? 'Todos os lançamentos da série' : 'Todas as despesas pendentes da série';
 
   const allDesc = isEdit
     ? 'Atualiza todo o histórico e parcelas vinculadas a este grupo.'
-    : 'Remove todo o histórico e pendências vinculadas.';
+    : 'Exclui apenas os lançamentos pendentes da série (itens já pagos são mantidos).';
 
   const confirmButtonLabel = isEdit ? 'Confirmar Alteração' : 'Confirmar Exclusão';
 
@@ -103,13 +113,16 @@ export const TransactionScopeModal: React.FC<TransactionScopeModalProps> = ({
           {/* Opção 1: Single */}
           <button
             type="button"
-            onClick={() => onSelectMode('single')}
-            className={`w-full flex items-center justify-between p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
-              selectedMode === 'single'
+            disabled={isSingleDeleteLocked}
+            onClick={() => !isSingleDeleteLocked && onSelectMode('single')}
+            className={`w-full flex items-center justify-between p-3.5 rounded-2xl border text-left transition-all ${
+              isSingleDeleteLocked
+                ? 'bg-slate-950/60 border-slate-800/60 text-slate-500 opacity-50 cursor-not-allowed'
+                : selectedMode === 'single'
                 ? isEdit
-                  ? 'bg-emerald-500/10 border-emerald-500/60 text-white'
-                  : 'bg-rose-500/10 border-rose-500/60 text-white'
-                : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
+                  ? 'bg-emerald-500/10 border-emerald-500/60 text-white cursor-pointer'
+                  : 'bg-rose-500/10 border-rose-500/60 text-white cursor-pointer'
+                : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700 cursor-pointer'
             }`}
           >
             <div>

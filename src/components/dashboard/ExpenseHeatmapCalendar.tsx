@@ -170,20 +170,8 @@ export const ExpenseHeatmapCalendar: React.FC<ExpenseHeatmapCalendarProps> = ({
     return days;
   }, [year, month, dailyTotals, dailyIncomes, maxExpense]);
 
-  // Cores idênticas ao design do app (sólidas para hoje/futuro; translúcidas com borda para dias passados)
-  const getLevelStyle = (level: number, isSelected: boolean, isPast: boolean) => {
-    if (isPast && level > 0) {
-      switch (level) {
-        case 1:
-          return 'bg-[#7c3f1b]/25 border border-[#9a552c]/55 hover:bg-[#7c3f1b]/45';
-        case 2:
-          return 'bg-[#d95d13]/25 border border-[#e6732d]/55 hover:bg-[#d95d13]/45';
-        case 3:
-          return 'bg-[#ea580c]/25 border border-[#f97316]/60 hover:bg-[#ea580c]/45';
-        case 4:
-          return 'bg-[#e11d74]/25 border border-[#f43f8e]/60 hover:bg-[#e11d74]/45';
-      }
-    }
+  // Cores originais do Mapa de Calor em todos os dias
+  const getLevelStyle = (level: number, isSelected: boolean, _isPast: boolean) => {
     switch (level) {
       case 1:
         return 'bg-[#7c3f1b] border-transparent hover:brightness-110';

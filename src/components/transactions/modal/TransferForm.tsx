@@ -202,16 +202,29 @@ export const TransferForm: React.FC<TransferFormProps> = ({
       {/* Ações do Rodapé na Base */}
       <div className="w-full flex items-center justify-between gap-3 pt-6 mt-6 border-t border-slate-800">
         <div>
-          {initialData && onDelete && (
-            <button
-              type="button"
-              onClick={onDelete}
-              title="Excluir esta transferência"
-              className="p-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20 transition-all cursor-pointer flex items-center justify-center group"
-            >
-              <Trash2 className="w-4 h-4 group-hover:scale-110 transition-transform" />
-            </button>
-          )}
+          {initialData && onDelete && (() => {
+            const isSeries = Boolean(initialData.recurringGroupId || initialData.installmentGroupId);
+            const isDeleteDisabled = Boolean(initialData.paid) && !isSeries;
+            return (
+              <button
+                type="button"
+                disabled={isDeleteDisabled}
+                onClick={() => !isDeleteDisabled && onDelete()}
+                title={
+                  isDeleteDisabled
+                    ? 'Transferência já efetivada. Desmarque como paga para excluir.'
+                    : 'Excluir esta transferência'
+                }
+                className={`p-2.5 rounded-xl border transition-all flex items-center justify-center group ${
+                  isDeleteDisabled
+                    ? 'bg-slate-800/40 text-slate-600 border-slate-800 opacity-50 cursor-not-allowed'
+                    : 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border-rose-500/20 cursor-pointer'
+                }`}
+              >
+                <Trash2 className="w-4 h-4 group-hover:scale-110 transition-transform" />
+              </button>
+            );
+          })()}
         </div>
 
         <div className="flex items-center gap-3">

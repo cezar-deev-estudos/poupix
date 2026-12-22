@@ -1,13 +1,18 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useFinance } from '@/context/FinanceContext';
 import { runAnnualFinancialAudit, runMonthlyFinancialAudit } from '@/lib/financialAuditor';
 import { calculateAccountMonthlyBalance } from '@/lib/accountBalance';
 import { getTransactionInvoicePeriod, isSameId } from '@/lib/invoiceHelpers';
-import { Bot, Send, Loader2, Trash2, Sparkles, AlertCircle } from 'lucide-react';
+import { Bot, Send, Loader2, Trash2, AlertCircle, History, X } from 'lucide-react';
 import { SimpleMarkdown } from './SimpleMarkdown';
-import { logAiUsage } from '@/lib/supabase/aiUsageService';
+import {
+  AiUsageLogEntry,
+  deleteAiSearch,
+  fetchRecentAiSearches,
+  logAiUsage,
+} from '@/lib/supabase/aiUsageService';
 
 interface ChatMessage {
   id: string;
@@ -19,18 +24,6 @@ interface ChatMessage {
     totalTokens: number;
   };
 }
-
-const ALL_QUICK_PROMPTS = [
-  'Faça um resumo geral das minhas finanças comparando os anos e aponte os principais alertas.',
-];
-
-const MONTHLY_QUICK_PROMPTS = [
-  'Explique os alertas encontrados pela auditoria deste mês e o que devo revisar.',
-];
-
-const ANNUAL_QUICK_PROMPTS = [
-  'Quais meses deste ano estão mais apertados ou no vermelho?',
-];
 
 export const AiAuditorChatCard: React.FC = () => {
   const {
@@ -44,11 +37,27 @@ export const AiAuditorChatCard: React.FC = () => {
   } = useFinance();
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [recentSearches, setRecentSearches] = useState<AiUsageLogEntry[]>([]);
   const [input, setInput] = useState('');
   const [scope, setScope] = useState<'all' | 'month' | 'year'>('all');
   const [targetYear, setTargetYear] = useState<number>(selectedYear);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    const loadRecent = () => {
+      fetchRecentAiSearches(5).then(list => {
+        if (mounted) setRecentSearches(list);
+      });
+    };
+    loadRecent();
+    window.addEventListener('poupix:ai-usage-updated', loadRecent);
+    return () => {
+      mounted = false;
+      window.removeEventListener('poupix:ai-usage-updated', loadRecent);
+    };
+  }, []);
 
   const periodKey =
     scope === 'all'
@@ -318,13 +327,6 @@ export const AiAuditorChatCard: React.FC = () => {
     };
   }, [transactions, accounts, creditCards, categories, selectedYear, selectedMonth, periodKey, scope, targetYear, availableYears]);
 
-  const activeQuickPrompts =
-    scope === 'all'
-      ? ALL_QUICK_PROMPTS
-      : scope === 'year'
-      ? ANNUAL_QUICK_PROMPTS
-      : MONTHLY_QUICK_PROMPTS;
-
   const handleSend = async (customQuestion?: string) => {
     const q = (customQuestion ?? input).trim();
     if (!q || isLoading) return;
@@ -364,14 +366,16 @@ export const AiAuditorChatCard: React.FC = () => {
       };
       setMessages(prev => [...prev, aiMsg]);
 
-      if (userId && data.usage?.totalTokens > 0) {
+      if (userId) {
         logAiUsage({
           userId,
           model: data.model || 'gemini-3.5-flash-lite',
           scope,
-          promptTokens: data.usage.promptTokens || 0,
-          outputTokens: data.usage.outputTokens || 0,
-          totalTokens: data.usage.totalTokens || 0,
+          promptTokens: data.usage?.promptTokens || 0,
+          outputTokens: data.usage?.outputTokens || 0,
+          totalTokens: data.usage?.totalTokens || 0,
+          question: q,
+          answer: data.answer,
         }).then(() => {
           window.dispatchEvent(new Event('poupix:ai-usage-updated'));
         });
@@ -455,26 +459,58 @@ export const AiAuditorChatCard: React.FC = () => {
         </div>
       </div>
 
-      {/* Perguntas rápidas */}
-      {messages.length === 0 && (
-        <div className="flex flex-wrap gap-2">
-          {activeQuickPrompts.map((prompt, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => {
-                if (prompt.includes('R$ 0,00')) {
-                  setInput(prompt);
-                } else {
-                  handleSend(prompt);
-                }
-              }}
-              className="text-left text-[11px] px-3 py-1.5 rounded-xl bg-slate-950/70 hover:bg-indigo-950/40 border border-slate-800 hover:border-indigo-500/40 text-slate-300 hover:text-indigo-200 transition-colors cursor-pointer inline-flex items-center gap-1.5"
-            >
-              <Sparkles className="w-3 h-3 text-indigo-400 shrink-0" />
-              <span>{prompt}</span>
-            </button>
-          ))}
+      {/* Últimas pesquisas salvas no Supabase */}
+      {messages.length === 0 && recentSearches.length > 0 && (
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
+            <History className="w-3 h-3 text-indigo-400" />
+            <span>Últimas pesquisas</span>
+          </div>
+          <div className="space-y-1">
+            {recentSearches.map(item => (
+              <div
+                key={item.id}
+                className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-950/70 hover:bg-indigo-950/35 border border-slate-800 hover:border-indigo-500/40 transition-colors"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!item.question) return;
+                    setMessages([
+                      { id: `u-${item.id}`, role: 'user', text: item.question },
+                      {
+                        id: `m-${item.id}`,
+                        role: 'model',
+                        text: item.answer || '',
+                        tokens: item.totalTokens
+                          ? {
+                              promptTokens: item.promptTokens,
+                              outputTokens: item.outputTokens,
+                              totalTokens: item.totalTokens,
+                            }
+                          : undefined,
+                      },
+                    ]);
+                  }}
+                  className="flex-1 text-left text-[11px] text-slate-300 hover:text-indigo-200 truncate cursor-pointer"
+                  title={item.question}
+                >
+                  {item.question}
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await deleteAiSearch(item.id);
+                    setRecentSearches(prev => prev.filter(s => s.id !== item.id));
+                  }}
+                  className="p-1 text-slate-500 hover:text-rose-400 transition-colors cursor-pointer shrink-0"
+                  title="Remover do histórico"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

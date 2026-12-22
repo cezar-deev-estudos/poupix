@@ -4,8 +4,10 @@ import React from 'react';
 import { PoupixLogo } from '../ui/PoupixLogo';
 import {
   X,
+  LayoutGrid,
   CreditCard,
   Wallet,
+  PieChart,
   Tag as TagIcon,
   RefreshCw,
   ShieldCheck,
@@ -67,6 +69,20 @@ export const MobileMoreDrawer: React.FC<MobileMoreDrawerProps> = ({
 
   const menuItems: { id: ActiveTab; label: string; icon: React.ReactNode; color: string; desc: string }[] = [
     {
+      id: 'dashboard',
+      label: 'Dashboard',
+      icon: <LayoutGrid className="w-5 h-5 text-emerald-400" />,
+      color: 'bg-emerald-500/10 border-emerald-500/20',
+      desc: 'Visão geral, saldos e resumo do mês',
+    },
+    {
+      id: 'transactions',
+      label: 'Transações',
+      icon: <ArrowLeftRight className="w-5 h-5 text-slate-300" />,
+      color: 'bg-slate-800/60 border-slate-700/60',
+      desc: 'Extrato completo de receitas e despesas',
+    },
+    {
       id: 'cards',
       label: 'Cartões de Crédito',
       icon: <CreditCard className="w-5 h-5 text-cyan-400" />,
@@ -75,10 +91,17 @@ export const MobileMoreDrawer: React.FC<MobileMoreDrawerProps> = ({
     },
     {
       id: 'accounts',
-      label: 'Contas & Carteiras',
+      label: 'Contas',
       icon: <Wallet className="w-5 h-5 text-emerald-400" />,
       color: 'bg-emerald-500/10 border-emerald-500/20',
       desc: 'Bancos, saldos e transferências',
+    },
+    {
+      id: 'budgets',
+      label: 'Planejamento',
+      icon: <PieChart className="w-5 h-5 text-amber-400" />,
+      color: 'bg-amber-500/10 border-amber-500/20',
+      desc: 'Orçamentos, metas de gastos e nano-categorias',
     },
     {
       id: 'goals',
@@ -103,7 +126,7 @@ export const MobileMoreDrawer: React.FC<MobileMoreDrawerProps> = ({
     },
     {
       id: 'openfinance',
-      label: 'Hub Open Finance',
+      label: 'Open Finance',
       icon: <ShieldCheck className="w-5 h-5 text-purple-400" />,
       color: 'bg-purple-500/10 border-purple-500/20',
       desc: 'Conexões bancárias automáticas',
@@ -134,7 +157,7 @@ export const MobileMoreDrawer: React.FC<MobileMoreDrawerProps> = ({
       label: 'Monitoramento',
       icon: <Activity className="w-5 h-5 text-sky-400" />,
       color: 'bg-sky-500/10 border-sky-500/20',
-      desc: 'Consumo, tráfego e raio-X real do Supabase',
+      desc: 'Auditor automático, IA e raio-X do Supabase',
     },
     {
       id: 'settings',
