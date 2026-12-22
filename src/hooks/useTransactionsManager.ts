@@ -2,7 +2,7 @@
 
 import { Transaction, Account, CreditCard, Category } from '@/types/finance';
 import { deleteTransactionFromSupabase, upsertTransactionsDirectlyToSupabase } from '@/lib/supabase/syncService';
-import { getNextInvoiceDate, isSameId } from '@/lib/invoiceHelpers';
+import { getNextInvoiceDate, isSameId, isTransactionLockedForDeletion } from '@/lib/invoiceHelpers';
 import { applyDecreasingDeduction, getTransactionBudgetPeriod, getMatchingNanoName } from '@/lib/decreasingExpenses';
 
 // Helper para cálculo robusto de datas mês a mês (respeitando o último dia do mês)
@@ -514,28 +514,38 @@ export const transactionManager: TransactionManagerActions = {
   },
 
   deleteTransaction: (id, mode, transactions, setTransactions, onTransactionDeleted, userId, setAccounts, creditCards = [], categories = []) => {
-    // 1. Estornar saldo se a transação excluída estava paga
-    if (setAccounts) {
-      const target = transactions.find(t => t.id === id);
-      if (target) {
-        setAccounts(prevAccounts => {
-          return prevAccounts.map(acc => {
-            const oldDelta = getAccountDelta(target, acc.id);
-            if (oldDelta !== 0) {
-              // Inverte o delta para estornar
-              return { ...acc, balance: acc.balance - oldDelta };
-            }
-            return acc;
-          });
+    const initialTarget = transactions.find(t => t.id === id);
+
+    // Trava de segurança: no modo single, impede excluir item já pago ou de fatura fechada/paga
+    if (
+      initialTarget &&
+      (mode === 'single' || (!initialTarget.recurringGroupId && !initialTarget.installmentGroupId))
+    ) {
+      const lock = isTransactionLockedForDeletion(initialTarget, creditCards, transactions);
+      if (lock.locked) return;
+    }
+
+    // 1. Estornar saldo se alguma transação não bloqueada exigir estorno
+    if (setAccounts && initialTarget && !initialTarget.paid) {
+      setAccounts(prevAccounts => {
+        return prevAccounts.map(acc => {
+          const oldDelta = getAccountDelta(initialTarget, acc.id);
+          if (oldDelta !== 0) {
+            return { ...acc, balance: acc.balance - oldDelta };
+          }
+          return acc;
         });
-      }
+      });
     }
 
     setTransactions(prev => {
-      const target = prev.find(t => t.id === id) || transactions.find(t => t.id === id);
-      const deletedIds: string[] = [id];
+      const target = prev.find(t => t.id === id) || initialTarget;
+      const isLocked = (tx: Transaction) =>
+        isTransactionLockedForDeletion(tx, creditCards, prev).locked;
 
       if (!target || mode === 'single' || (!target.recurringGroupId && !target.installmentGroupId)) {
+        if (target && isLocked(target)) return prev;
+        const deletedIds: string[] = [id];
         deleteTransactionFromSupabase(id, target?.recurringGroupId, target?.installmentGroupId, 'single', userId, deletedIds);
         onTransactionDeleted?.(deletedIds);
 
@@ -572,47 +582,47 @@ export const transactionManager: TransactionManagerActions = {
       }
 
       if (mode === 'following') {
-        let remaining = prev;
-        if (target.recurringGroupId) {
-          const removed = prev.filter(t => (t.recurringGroupId === target.recurringGroupId && t.date >= target.date));
-          removed.forEach(t => deletedIds.push(t.id));
-          remaining = prev.filter(t => !(t.recurringGroupId === target.recurringGroupId && t.date >= target.date));
-        } else if (target.installmentGroupId) {
-          const removed = prev.filter(
-            t =>
-              t.installmentGroupId === target.installmentGroupId &&
-              (t.installmentCurrent || 0) >= (target.installmentCurrent || 0)
-          );
-          removed.forEach(t => deletedIds.push(t.id));
-          remaining = prev.filter(
-            t =>
-              !(
+        const candidates = target.recurringGroupId
+          ? prev.filter(t => t.recurringGroupId === target.recurringGroupId && t.date >= target.date)
+          : target.installmentGroupId
+          ? prev.filter(
+              t =>
                 t.installmentGroupId === target.installmentGroupId &&
                 (t.installmentCurrent || 0) >= (target.installmentCurrent || 0)
-              )
-          );
-        }
-        deleteTransactionFromSupabase(id, target.recurringGroupId, target.installmentGroupId, 'following', userId, deletedIds);
-        onTransactionDeleted?.(deletedIds);
-        return remaining;
+            )
+          : [target];
+
+        // Protege automaticamente todos os itens pagos ou de faturas fechadas/pagas
+        const removable = candidates.filter(t => !isLocked(t));
+        if (removable.length === 0) return prev;
+
+        const removedIds = removable.map(t => t.id);
+        const removedSet = new Set(removedIds);
+        deleteTransactionFromSupabase(id, target.recurringGroupId, target.installmentGroupId, 'single', userId, removedIds);
+        onTransactionDeleted?.(removedIds);
+        return prev.filter(t => !removedSet.has(t.id));
       }
 
       if (mode === 'all') {
-        let remaining = prev;
-        if (target.recurringGroupId) {
-          const removed = prev.filter(t => t.recurringGroupId === target.recurringGroupId);
-          removed.forEach(t => deletedIds.push(t.id));
-          remaining = prev.filter(t => t.recurringGroupId !== target.recurringGroupId);
-        } else if (target.installmentGroupId) {
-          const removed = prev.filter(t => t.installmentGroupId === target.installmentGroupId);
-          removed.forEach(t => deletedIds.push(t.id));
-          remaining = prev.filter(t => t.installmentGroupId !== target.installmentGroupId);
-        }
-        deleteTransactionFromSupabase(id, target.recurringGroupId, target.installmentGroupId, 'all', userId, deletedIds);
-        onTransactionDeleted?.(deletedIds);
-        return remaining;
+        const candidates = target.recurringGroupId
+          ? prev.filter(t => t.recurringGroupId === target.recurringGroupId)
+          : target.installmentGroupId
+          ? prev.filter(t => t.installmentGroupId === target.installmentGroupId)
+          : [target];
+
+        // Protege automaticamente todos os itens pagos ou de faturas fechadas/pagas
+        const removable = candidates.filter(t => !isLocked(t));
+        if (removable.length === 0) return prev;
+
+        const removedIds = removable.map(t => t.id);
+        const removedSet = new Set(removedIds);
+        deleteTransactionFromSupabase(id, target.recurringGroupId, target.installmentGroupId, 'single', userId, removedIds);
+        onTransactionDeleted?.(removedIds);
+        return prev.filter(t => !removedSet.has(t.id));
       }
 
+      if (isLocked(target)) return prev;
+      const deletedIds: string[] = [id];
       deleteTransactionFromSupabase(id, target?.recurringGroupId, target?.installmentGroupId, mode, userId, deletedIds);
       onTransactionDeleted?.(deletedIds);
       return prev.filter(t => t.id !== id);

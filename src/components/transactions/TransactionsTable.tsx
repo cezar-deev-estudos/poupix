@@ -4,7 +4,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { Transaction } from '@/types/finance';
 import { useFinance } from '@/context/FinanceContext';
 import { formatCurrency, formatDateBR, getLocalDateString } from '@/lib/utils';
-import { getTransactionInvoicePeriod, getEffectiveTransactionDate, isSameId } from '@/lib/invoiceHelpers';
+import { getTransactionInvoicePeriod, getEffectiveTransactionDate, isSameId, isTransactionLockedForDeletion, isCardTransactionLockedForEdit } from '@/lib/invoiceHelpers';
 import { CategoryIcon } from '../ui/CategoryIcon';
 import { TransactionRowMenu } from './TransactionRowMenu';
 import { ConfirmPaymentModal } from './ConfirmPaymentModal';
@@ -849,6 +849,8 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                 onDelete={onDelete}
                 onAttach={onAttach || (() => { })}
                 onConvertTransfer={onConvertTransfer || (() => { })}
+                editLockedReason={isCardTransactionLockedForEdit(tx, creditCards, allTransactions).reason}
+                deleteLockedReason={isTransactionLockedForDeletion(tx, creditCards, allTransactions).reason}
               />
             </>
           )}

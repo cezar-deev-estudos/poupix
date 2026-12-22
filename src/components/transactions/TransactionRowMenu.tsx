@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Pencil, Paperclip, Trash2, ArrowRightLeft } from 'lucide-react';
+import { Pencil, Paperclip, Trash2, ArrowRightLeft, Lock } from 'lucide-react';
 import { Transaction } from '@/types/finance';
 
 interface TransactionRowMenuProps {
@@ -14,6 +14,8 @@ interface TransactionRowMenuProps {
   onAttach: (tx: Transaction) => void;
   onConvertTransfer: (tx: Transaction) => void;
   triggerRect?: DOMRect | null;
+  editLockedReason?: string;
+  deleteLockedReason?: string;
 }
 
 export const TransactionRowMenu: React.FC<TransactionRowMenuProps> = ({
@@ -25,6 +27,8 @@ export const TransactionRowMenu: React.FC<TransactionRowMenuProps> = ({
   onAttach,
   onConvertTransfer,
   triggerRect,
+  editLockedReason,
+  deleteLockedReason,
 }) => {
   const [mounted, setMounted] = useState(false);
 
@@ -93,14 +97,21 @@ export const TransactionRowMenu: React.FC<TransactionRowMenuProps> = ({
       >
         <button
           type="button"
+          disabled={Boolean(editLockedReason)}
+          title={editLockedReason || 'Editar lançamento'}
           onClick={() => {
+            if (editLockedReason) return;
             onClose();
             onEdit(transaction);
           }}
-          className="w-full flex items-center gap-2.5 px-3.5 py-2 hover:bg-slate-700/50 transition-colors text-left cursor-pointer"
+          className={`w-full flex items-center gap-2.5 px-3.5 py-2 transition-colors text-left ${
+            editLockedReason
+              ? 'opacity-45 cursor-not-allowed text-slate-500'
+              : 'hover:bg-slate-700/50 cursor-pointer'
+          }`}
         >
-          <Pencil className="w-4 h-4 text-slate-400" />
-          <span>Editar</span>
+          {editLockedReason ? <Lock className="w-4 h-4 text-slate-500" /> : <Pencil className="w-4 h-4 text-slate-400" />}
+          <span>{editLockedReason ? 'Editar (Bloqueado)' : 'Editar'}</span>
         </button>
 
         <button
@@ -117,14 +128,21 @@ export const TransactionRowMenu: React.FC<TransactionRowMenuProps> = ({
 
         <button
           type="button"
+          disabled={Boolean(deleteLockedReason)}
+          title={deleteLockedReason || 'Excluir lançamento'}
           onClick={() => {
+            if (deleteLockedReason) return;
             onClose();
             onDelete(transaction);
           }}
-          className="w-full flex items-center gap-2.5 px-3.5 py-2 hover:bg-rose-500/20 text-rose-300 hover:text-rose-200 transition-colors text-left cursor-pointer"
+          className={`w-full flex items-center gap-2.5 px-3.5 py-2 transition-colors text-left ${
+            deleteLockedReason
+              ? 'opacity-45 cursor-not-allowed text-slate-500'
+              : 'hover:bg-rose-500/20 text-rose-300 hover:text-rose-200 cursor-pointer'
+          }`}
         >
-          <Trash2 className="w-4 h-4 text-rose-400" />
-          <span>Deletar</span>
+          {deleteLockedReason ? <Lock className="w-4 h-4 text-slate-500" /> : <Trash2 className="w-4 h-4 text-rose-400" />}
+          <span>{deleteLockedReason ? 'Deletar (Pago/Fechado)' : 'Deletar'}</span>
         </button>
 
         <button

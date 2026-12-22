@@ -386,4 +386,71 @@ export function repairCorruptedInstallmentDates(transactions: Transaction[]): {
   return { repaired, hasChanges: true };
 }
 
+/**
+ * Verifica se uma fatura de cartão está fechada ou paga (bloqueando edição/exclusão até reabrir).
+ */
+export function isInvoicePeriodClosedOrPaid(
+  card: CreditCard | undefined,
+  transactions: Transaction[],
+  year: number,
+  month: number
+): boolean {
+  if (!card) return false;
+  const periodKey = `${year}-${String(month + 1).padStart(2, '0')}`;
+  if (card.manualInvoiceStatus?.[periodKey] === 'closed') return true;
+  return isInvoicePeriodPaid(card, transactions, year, month);
+}
+
+/**
+ * Verifica se uma transação está bloqueada para exclusão:
+ * - Conta: se já estiver paga/efetivada (paid === true).
+ * - Cartão: se estiver paga ou se a fatura do mês estiver fechada ou paga.
+ */
+export function isTransactionLockedForDeletion(
+  tx: Transaction,
+  creditCards: CreditCard[],
+  transactions: Transaction[]
+): { locked: boolean; reason?: string } {
+  if (tx.creditCardId) {
+    const card = creditCards.find(c => isSameId(c.id, tx.creditCardId));
+    const period = getTransactionInvoicePeriod(tx, card);
+    if (tx.paid || isInvoicePeriodClosedOrPaid(card, transactions, period.year, period.month)) {
+      return {
+        locked: true,
+        reason: 'Fatura fechada ou paga. Reabra a fatura para excluir este lançamento.',
+      };
+    }
+    return { locked: false };
+  }
+
+  if (tx.paid) {
+    return {
+      locked: true,
+      reason: 'Lançamento já pago/efetivado. Desmarque como pago para poder excluir.',
+    };
+  }
+
+  return { locked: false };
+}
+
+/**
+ * Verifica se uma despesa de cartão está bloqueada para edição (fatura fechada ou paga).
+ */
+export function isCardTransactionLockedForEdit(
+  tx: Transaction,
+  creditCards: CreditCard[],
+  transactions: Transaction[]
+): { locked: boolean; reason?: string } {
+  if (!tx.creditCardId) return { locked: false };
+  const card = creditCards.find(c => isSameId(c.id, tx.creditCardId));
+  const period = getTransactionInvoicePeriod(tx, card);
+  if (tx.paid || isInvoicePeriodClosedOrPaid(card, transactions, period.year, period.month)) {
+    return {
+      locked: true,
+      reason: 'Fatura fechada ou paga. Reabra a fatura para editar este lançamento.',
+    };
+  }
+  return { locked: false };
+}
+
 

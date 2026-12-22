@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Transaction, Account, CreditCard, Category } from '@/types/finance';
 import { applyDecreasingDeduction } from '@/lib/decreasingExpenses';
+import { isTransactionLockedForDeletion, isCardTransactionLockedForEdit } from '@/lib/invoiceHelpers';
 
 describe('Transaction Engine & Specialized Flows', () => {
   const mockAccounts: Account[] = [
@@ -175,5 +176,42 @@ describe('Transaction Engine & Specialized Flows', () => {
     expect(updatedDec).toBeDefined();
     // 350.00 - 246.72 = 103.28
     expect(updatedDec!.amount).toBe(103.28);
+  });
+
+  it('deve bloquear exclusão de despesa já paga e edição/exclusão de cartão com fatura fechada ou paga', () => {
+    const paidAccTx: Transaction = {
+      id: 'tx-paid-1',
+      description: 'Vivo Cezar',
+      amount: 49.72,
+      date: '2026-12-10',
+      type: 'expense',
+      categoryId: 'cat-1',
+      accountId: 'acc-itau',
+      paid: true,
+      createdAt: '2026-12-01',
+    };
+    const openAccTx: Transaction = { ...paidAccTx, id: 'tx-open-1', paid: false };
+
+    const closedCard: CreditCard = {
+      ...mockCard,
+      manualInvoiceStatus: { '2026-12': 'closed' },
+    };
+    const cardTxInClosed: Transaction = {
+      id: 'tx-card-closed',
+      description: 'Compra Fechada',
+      amount: 120,
+      date: '2026-11-25',
+      invoiceDate: '2026-12-10',
+      type: 'expense',
+      categoryId: 'cat-1',
+      creditCardId: closedCard.id,
+      paid: false,
+      createdAt: '2026-11-25',
+    };
+
+    expect(isTransactionLockedForDeletion(paidAccTx, [closedCard], [paidAccTx]).locked).toBe(true);
+    expect(isTransactionLockedForDeletion(openAccTx, [closedCard], [openAccTx]).locked).toBe(false);
+    expect(isTransactionLockedForDeletion(cardTxInClosed, [closedCard], [cardTxInClosed]).locked).toBe(true);
+    expect(isCardTransactionLockedForEdit(cardTxInClosed, [closedCard], [cardTxInClosed]).locked).toBe(true);
   });
 });
