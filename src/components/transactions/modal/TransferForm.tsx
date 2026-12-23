@@ -8,13 +8,14 @@ import { MoneyInput } from './MoneyInput';
 import { QuickDateSelector } from './QuickDateSelector';
 import { TagsChipSelector } from './TagsChipSelector';
 import { AccountSelectorDropdown } from './AccountSelectorDropdown';
-import { Pin, Trash2, FileText } from 'lucide-react';
+import { Pin, Trash2, FileText, Copy } from 'lucide-react';
 
 interface TransferFormProps {
   initialData?: Transaction | null;
   onSave: (data: Omit<Transaction, 'id' | 'createdAt'>, createAnother?: boolean) => void;
   onCancel: () => void;
   onDelete?: () => void;
+  onClone?: () => void;
   onToggleDetails?: (isExpanded: boolean) => void;
 }
 
@@ -23,6 +24,7 @@ export const TransferForm: React.FC<TransferFormProps> = ({
   onSave,
   onCancel,
   onDelete,
+  onClone,
   onToggleDetails,
 }) => {
   const { accounts } = useFinance();
@@ -201,7 +203,7 @@ export const TransferForm: React.FC<TransferFormProps> = ({
 
       {/* Ações do Rodapé na Base */}
       <div className="w-full flex items-center justify-between gap-3 pt-6 mt-6 border-t border-slate-800">
-        <div>
+        <div className="flex items-center gap-2">
           {initialData && onDelete && (() => {
             const isSeries = Boolean(initialData.recurringGroupId || initialData.installmentGroupId);
             const isDeleteDisabled = Boolean(initialData.paid) && !isSeries;
@@ -225,6 +227,17 @@ export const TransferForm: React.FC<TransferFormProps> = ({
               </button>
             );
           })()}
+          {initialData && onClone && (
+            <button
+              type="button"
+              onClick={onClone}
+              title="Clonar esta transferência para alterar a data e salvar como nova"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800/70 hover:bg-slate-700/80 text-slate-300 hover:text-white border border-slate-700/70 text-xs font-semibold transition-all cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>CLONAR</span>
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-3">

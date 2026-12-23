@@ -41,7 +41,7 @@ type ProjectionMode = '6m' | '12m' | 'year';
 
 export const CashFlowProjectionView: React.FC = () => {
   const { summary, transactions, creditCards, userId, isReadOnly } = useFinance();
-  const [mode, setMode] = useState<ProjectionMode>('12m');
+  const [mode, setMode] = useState<ProjectionMode>('year');
   const [selectedYear, setSelectedYear] = useState<number>(() => new Date().getFullYear());
 
   // Baselines congeladas no Supabase

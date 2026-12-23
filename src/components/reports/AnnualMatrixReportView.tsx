@@ -525,6 +525,13 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
     });
   };
 
+  // Listener para disparo do botão "Exportar CSV" posicionado no header de Central de Relatórios
+  useEffect(() => {
+    const onExport = () => handleExportCSV();
+    window.addEventListener('poupix:export-annual-matrix-csv', onExport);
+    return () => window.removeEventListener('poupix:export-annual-matrix-csv', onExport);
+  });
+
   // Exportar para CSV formatado em matriz horizontal
   const handleExportCSV = () => {
     const headers = ['Grupo / Categoria', ...MONTH_SHORT_NAMES, 'TOTAL ANUAL'];
@@ -1292,26 +1299,26 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
   return (
     <div className="space-y-4 animate-fadeIn">
       {/* Barra Superior de Controle do Relatório Horizontal */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 bg-slate-900/60 border border-slate-800/80 rounded-2xl p-4 shadow-lg">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-teal-500/10 border border-teal-500/20 text-teal-400 shrink-0">
-            <Table className="w-5 h-5" />
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 bg-slate-900/60 border border-slate-800/80 rounded-2xl p-4 shadow-lg">
+        {/* Esquerda: Título + Seletor de Ano */}
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-xl bg-teal-500/10 border border-teal-500/20 text-teal-400 shrink-0">
+              <Table className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <span>Demonstrativo Consolidado Anual</span>
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-teal-500/20 text-teal-300">
+                  {reportYear}
+                </span>
+              </h3>
+              <p className="text-xs text-slate-400">
+                Visão horizontal detalhada mês a mês de receitas, despesas e fluxo de caixa acumulado.
+              </p>
+            </div>
           </div>
-          <div>
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <span>Demonstrativo Consolidado Anual</span>
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-teal-500/20 text-teal-300">
-                {reportYear}
-              </span>
-            </h3>
-            <p className="text-xs text-slate-400">
-              Visão horizontal detalhada mês a mês de receitas, despesas e fluxo de caixa acumulado.
-            </p>
-          </div>
-        </div>
 
-        {/* Controles de Ano, Filtros e Ações */}
-        <div className="flex flex-wrap items-center gap-2 self-start xl:self-auto">
           {/* Seletor de Ano */}
           <div className="flex items-center bg-slate-950 border border-slate-800 rounded-xl px-2 py-1">
             <button
@@ -1332,9 +1339,13 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
+        </div>
 
-          {/* Filtro de Visão */}
-          <div className="flex items-center bg-slate-950 border border-slate-800 p-0.5 rounded-xl text-xs">
+        {/* Direita: Filtros e Ações agrupados */}
+        <div className="flex flex-wrap items-center xl:justify-end gap-2">
+
+          {/* Grupo 1: Filtro de Visão (Completo | Receitas | Despesas | Investimentos) */}
+          <div className="flex items-center bg-slate-950 border border-slate-800 p-0.5 rounded-xl text-xs gap-0.5">
             <button
               type="button"
               onClick={() => setActiveTab('all')}
@@ -1379,113 +1390,106 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
             >
               Investimentos
             </button>
+          </div>
+
+          {/* Grupo 2: Análises (Comparativo | % Metas) */}
+          <div className="flex items-center bg-slate-950 border border-slate-800 p-0.5 rounded-xl text-xs gap-0.5">
             <button
               type="button"
               onClick={() => {
                 setActiveTab('compare');
-                // Se estava em modo foto congelada estática, remove para comparar Tempo Real com a Base
                 if (selectedBaselineId) setSelectedBaselineId(null);
               }}
               className={`px-3 py-1.5 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
                 activeTab === 'compare'
-                  ? 'bg-gradient-to-r from-amber-500/30 to-amber-600/30 text-amber-300 border border-amber-500/60 font-bold shadow-sm'
+                  ? 'bg-gradient-to-r from-amber-500/30 to-amber-600/30 text-amber-300 border border-amber-500/60 shadow-sm'
                   : 'text-slate-400 hover:text-white'
               }`}
               title="Comparar valores realizados em tempo real contra a meta congelada da Base/Revisão"
             >
-              <span>⚖️ Comparativo</span>
+              <span>Comparativo</span>
               {baselines.length > 0 && (
                 <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
               )}
             </button>
+
+            <button
+              type="button"
+              onClick={() => setShowRevenuePercentages(prev => !prev)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium transition-all cursor-pointer ${
+                showRevenuePercentages
+                  ? 'bg-sky-500/25 text-sky-300 border border-sky-500/60'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+              title="Exibir percentual de comprometimento da receita em cada mês e comparar com a meta"
+            >
+              <span>% Metas</span>
+              {showRevenuePercentages && (
+                <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />
+              )}
+            </button>
           </div>
 
-          {/* Botões de Expandir / Recolher */}
-          <button
-            type="button"
-            onClick={expandAll}
-            className="px-2.5 py-1.5 bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 rounded-xl text-xs font-medium transition-colors cursor-pointer"
-            title="Expandir todas as subcategorias"
-          >
-            Expandir
-          </button>
-          <button
-            type="button"
-            onClick={collapseAll}
-            className="px-2.5 py-1.5 bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 rounded-xl text-xs font-medium transition-colors cursor-pointer"
-            title="Recolher subcategorias"
-          >
-            Recolher
-          </button>
+          {/* Grupo 3: Árvore (Expandir | Recolher) */}
+          <div className="flex items-center bg-slate-950 border border-slate-800 p-0.5 rounded-xl text-xs gap-0.5">
+            <button
+              type="button"
+              onClick={expandAll}
+              className="px-3 py-1.5 hover:bg-slate-800 text-slate-400 hover:text-white rounded-lg font-medium transition-all cursor-pointer"
+              title="Expandir todas as subcategorias"
+            >
+              Expandir
+            </button>
+            <button
+              type="button"
+              onClick={collapseAll}
+              className="px-3 py-1.5 hover:bg-slate-800 text-slate-400 hover:text-white rounded-lg font-medium transition-all cursor-pointer"
+              title="Recolher subcategorias"
+            >
+              Recolher
+            </button>
+          </div>
 
-          {/* Botão de Alternar Meta % da Receita */}
-          <button
-            type="button"
-            onClick={() => setShowRevenuePercentages(prev => !prev)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold shadow transition-all cursor-pointer ${
-              showRevenuePercentages
-                ? 'bg-sky-500/25 text-sky-300 border border-sky-500/60 ring-1 ring-sky-500/40'
-                : 'bg-slate-950 hover:bg-slate-800 text-slate-400 hover:text-white border border-slate-800'
-            }`}
-            title="Exibir percentual de comprometimento da receita em cada mês e comparar com a meta"
-          >
-            <Percent className="w-3.5 h-3.5 text-sky-400" />
-            <span>% Metas</span>
-            {showRevenuePercentages && (
-              <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />
-            )}
-          </button>
+          {/* Grupo 4: Baselines (Congelar | Visualizar) */}
+          <div className="flex items-center bg-slate-950 border border-slate-800 p-0.5 rounded-xl text-xs gap-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                setBaselineModalTab('save');
+                setIsBaselineModalOpen(true);
+              }}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium transition-all cursor-pointer bg-teal-500/15 hover:bg-teal-500/25 text-teal-300 border border-teal-500/40"
+              title="Tirar uma foto congelada do planejamento atual deste ano"
+            >
+              <Camera className="w-3.5 h-3.5 text-teal-400" />
+              <span>Congelar</span>
+            </button>
 
-          {/* Exportar CSV */}
-          <button
-            type="button"
-            onClick={handleExportCSV}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-teal-600 hover:bg-teal-500 text-white rounded-xl text-xs font-semibold shadow transition-colors cursor-pointer"
-            title="Exportar planilha completa em CSV"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Exportar CSV</span>
-          </button>
-
-          {/* Botão 1: Congelar Plano Atual */}
-          <button
-            type="button"
-            onClick={() => {
-              setBaselineModalTab('save');
-              setIsBaselineModalOpen(true);
-            }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold shadow transition-all cursor-pointer bg-teal-500/15 hover:bg-teal-500/25 text-teal-300 border border-teal-500/40"
-            title="Tirar uma foto congelada do planejamento atual deste ano"
-          >
-            <Camera className="w-3.5 h-3.5 text-teal-400" />
-            <span>Congelar</span>
-          </button>
-
-          {/* Botão 2: Visualizar Versões Salvas */}
-          <button
-            type="button"
-            onClick={() => {
-              setBaselineModalTab('manage');
-              setIsBaselineModalOpen(true);
-            }}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold shadow transition-all cursor-pointer ${
-              activeBaseline
-                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/60 hover:bg-amber-500/30 ring-1 ring-amber-500/40'
-                : 'bg-slate-950 hover:bg-slate-800 text-slate-300 border border-slate-800'
-            }`}
-            title="Visualizar versões congeladas e revisões salvas"
-          >
-            {activeBaseline ? (
-              <Lock className="w-3.5 h-3.5 text-amber-400" />
-            ) : (
-              <Eye className="w-3.5 h-3.5 text-slate-400" />
-            )}
-            <span>
-              {activeBaseline
-                ? (activeBaseline.type === 'original' ? 'Base Original' : `Rev 0${activeBaseline.revisionNumber || 1}`)
-                : `Visualizar (${baselines.length})`}
-            </span>
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setBaselineModalTab('manage');
+                setIsBaselineModalOpen(true);
+              }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium transition-all cursor-pointer ${
+                activeBaseline
+                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/60 hover:bg-amber-500/30'
+                  : 'hover:bg-slate-800 text-slate-400 hover:text-white'
+              }`}
+              title="Visualizar versões congeladas e revisões salvas"
+            >
+              {activeBaseline ? (
+                <Lock className="w-3.5 h-3.5 text-amber-400" />
+              ) : (
+                <Eye className="w-3.5 h-3.5 text-slate-400" />
+              )}
+              <span>
+                {activeBaseline
+                  ? (activeBaseline.type === 'original' ? 'Base Original' : `Rev 0${activeBaseline.revisionNumber || 1}`)
+                  : `Visualizar (${baselines.length})`}
+              </span>
+            </button>
+          </div>
         </div>
       </div>
 

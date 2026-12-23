@@ -12,7 +12,7 @@ import { DescriptionInputAutocomplete, SuggestionItem } from './DescriptionInput
 import { CategorySelectorDropdown } from './CategorySelectorDropdown';
 import { CreditCardSelectorDropdown } from './CreditCardSelectorDropdown';
 import { LocationInputAutocomplete } from './LocationInputAutocomplete';
-import { FileText, Heart, Receipt, ChevronDown, Pin, RefreshCw, Trash2 } from 'lucide-react';
+import { FileText, Heart, Receipt, ChevronDown, Pin, RefreshCw, Trash2, Copy } from 'lucide-react';
 
 interface CreditCardExpenseFormProps {
   initialData?: Transaction | null;
@@ -20,6 +20,7 @@ interface CreditCardExpenseFormProps {
   onSave: (data: Omit<Transaction, 'id' | 'createdAt'>, createAnother?: boolean) => void;
   onCancel: () => void;
   onDelete?: () => void;
+  onClone?: () => void;
   onToggleDetails?: (isExpanded: boolean) => void;
 }
 
@@ -29,6 +30,7 @@ export const CreditCardExpenseForm: React.FC<CreditCardExpenseFormProps> = ({
   onSave,
   onCancel,
   onDelete,
+  onClone,
   onToggleDetails,
 }) => {
   const { categories, creditCards } = useFinance();
@@ -423,7 +425,7 @@ export const CreditCardExpenseForm: React.FC<CreditCardExpenseFormProps> = ({
 
       {/* Ações do Rodapé na Base */}
       <div className="w-full flex items-center justify-between gap-3 pt-6 mt-6 border-t border-slate-800">
-        <div>
+        <div className="flex items-center gap-2">
           {initialData && onDelete && (() => {
             const isSeries = Boolean(initialData.recurringGroupId || initialData.installmentGroupId);
             const isDeleteDisabled = Boolean(initialData.paid) && !isSeries;
@@ -449,6 +451,17 @@ export const CreditCardExpenseForm: React.FC<CreditCardExpenseFormProps> = ({
               </button>
             );
           })()}
+          {initialData && onClone && (
+            <button
+              type="button"
+              onClick={onClone}
+              title="Clonar este lançamento para alterar a data/fatura e salvar como novo"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800/70 hover:bg-slate-700/80 text-slate-300 hover:text-white border border-slate-700/70 text-xs font-semibold transition-all cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>CLONAR</span>
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-3">

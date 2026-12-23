@@ -9,7 +9,7 @@ import { CreditCardExpenseForm } from './CreditCardExpenseForm';
 import { TransferForm } from './TransferForm';
 import { TransactionScopeModal } from '../TransactionScopeModal';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
-import { X, TrendingDown, TrendingUp, CreditCard, ArrowRightLeft, CheckCircle2 } from 'lucide-react';
+import { X, TrendingDown, TrendingUp, CreditCard, ArrowRightLeft, CheckCircle2, Copy } from 'lucide-react';
 
 export type TransactionFlowType = 'expense' | 'income' | 'creditCard' | 'transfer';
 
@@ -45,11 +45,13 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
 
   const [activeFlow, setActiveFlow] = useState<TransactionFlowType>(getInitialFlow());
   const [isExpanded, setIsExpanded] = useState(false);
+  const [isCloning, setIsCloning] = useState(false);
   const [successToast, setSuccessToast] = useState<string | null>(null);
 
   useEffect(() => {
     setActiveFlow(getInitialFlow());
     setIsExpanded(false);
+    setIsCloning(false);
     setSuccessToast(null);
   }, [flowType, transactionToEdit, isOpen]);
 
@@ -93,7 +95,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   };
 
   const handleSave = (data: Omit<Transaction, 'id' | 'createdAt'>, createAnother: boolean = false) => {
-    if (transactionToEdit) {
+    if (transactionToEdit && !isCloning) {
       if (isRecurringOrInstallment) {
         setPendingUpdateData(data);
         setScopeMode('single');
@@ -103,8 +105,18 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       updateTransaction(transactionToEdit.id, data, 'single');
       onClose();
     } else {
-      addTransaction(data);
+      const payload = isCloning
+        ? {
+            ...data,
+            recurringGroupId: undefined,
+            installmentGroupId: undefined,
+            installmentCurrent: undefined,
+            installmentTotal: undefined,
+          }
+        : data;
+      addTransaction(payload);
       if (createAnother) {
+        setIsCloning(false);
         setSuccessToast('Lançamento salvo com sucesso!');
         setTimeout(() => setSuccessToast(null), 2500);
       } else {
@@ -123,6 +135,19 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   };
 
   const getTitle = () => {
+    if (transactionToEdit && isCloning) {
+      switch (activeFlow) {
+        case 'income':
+          return 'Clonar Receita';
+        case 'creditCard':
+          return 'Clonar Despesa Cartão';
+        case 'transfer':
+          return 'Clonar Transferência';
+        case 'expense':
+        default:
+          return 'Clonar Despesa';
+      }
+    }
     if (transactionToEdit) {
       switch (activeFlow) {
         case 'income':
@@ -254,6 +279,14 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
           </div>
         </div>
 
+        {/* Aviso discreto do Modo Clone */}
+        {isCloning && (
+          <div className="mx-6 mt-3 p-2.5 bg-indigo-500/10 border border-indigo-500/30 rounded-xl text-indigo-300 text-xs flex items-center gap-2 animate-fadeIn">
+            <Copy className="w-4 h-4 shrink-0" />
+            <span>Modo Clone: altere a data ou detalhes e clique em SALVAR para criar um novo lançamento.</span>
+          </div>
+        )}
+
         {/* Toast Feedback de 'Salvar e Criar Nova' */}
         {successToast && (
           <div className="mx-6 mt-3 p-2.5 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-emerald-400 text-xs flex items-center gap-2 animate-fadeIn">
@@ -270,7 +303,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               defaultAccountId={defaultAccountId}
               onSave={handleSave}
               onCancel={onClose}
-              onDelete={handleDeleteClick}
+              onDelete={!isCloning ? handleDeleteClick : undefined}
+              onClone={transactionToEdit && !isCloning ? () => setIsCloning(true) : undefined}
               onToggleDetails={setIsExpanded}
             />
           )}
@@ -281,7 +315,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               defaultAccountId={defaultAccountId}
               onSave={handleSave}
               onCancel={onClose}
-              onDelete={handleDeleteClick}
+              onDelete={!isCloning ? handleDeleteClick : undefined}
+              onClone={transactionToEdit && !isCloning ? () => setIsCloning(true) : undefined}
               onToggleDetails={setIsExpanded}
             />
           )}
@@ -292,7 +327,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               defaultCreditCardId={defaultCreditCardId}
               onSave={handleSave}
               onCancel={onClose}
-              onDelete={handleDeleteClick}
+              onDelete={!isCloning ? handleDeleteClick : undefined}
+              onClone={transactionToEdit && !isCloning ? () => setIsCloning(true) : undefined}
               onToggleDetails={setIsExpanded}
             />
           )}
@@ -302,7 +338,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
               initialData={transactionToEdit}
               onSave={handleSave}
               onCancel={onClose}
-              onDelete={handleDeleteClick}
+              onDelete={!isCloning ? handleDeleteClick : undefined}
+              onClone={transactionToEdit && !isCloning ? () => setIsCloning(true) : undefined}
               onToggleDetails={setIsExpanded}
             />
           )}

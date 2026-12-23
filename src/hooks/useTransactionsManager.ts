@@ -5,6 +5,15 @@ import { deleteTransactionFromSupabase, upsertTransactionsDirectlyToSupabase } f
 import { getNextInvoiceDate, isSameId, isTransactionLockedForDeletion } from '@/lib/invoiceHelpers';
 import { applyDecreasingDeduction, getTransactionBudgetPeriod, getMatchingNanoName } from '@/lib/decreasingExpenses';
 
+// Helper para calcular quantos meses restam no mesmo ano (inclusive o mês base)
+export const getRemainingMonthsInYear = (baseDateStr?: string): number => {
+  if (!baseDateStr) return 12;
+  const parts = baseDateStr.split('-').map(Number);
+  const month = parts[1];
+  if (!month || month < 1 || month > 12) return 12;
+  return 12 - month + 1;
+};
+
 // Helper para cálculo robusto de datas mês a mês (respeitando o último dia do mês)
 export const getNextMonthDate = (baseDateStr: string, monthOffset: number): string => {
   const [baseYear, baseMonth, baseDay] = baseDateStr.split('-').map(Number);
@@ -187,12 +196,14 @@ export const transactionManager: TransactionManagerActions = {
       return;
     }
 
-    // 2. Caso seja Despesa / Receita Recorrente Fixa (12 meses)
+    // 2. Caso seja Despesa / Receita Recorrente Fixa (limitada até dezembro do mesmo ano)
     if (tx.isRecurring && !tx.recurringGroupId) {
       const recurringGroupId = crypto.randomUUID();
       const recurringTransactions: Transaction[] = [];
+      const refDate = tx.creditCardId && tx.invoiceDate ? tx.invoiceDate : tx.date;
+      const monthsInYear = getRemainingMonthsInYear(refDate);
 
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < monthsInYear; i++) {
         const recDate = getNextMonthDate(tx.date, i);
         const recInvoiceDate = tx.creditCardId && tx.invoiceDate
           ? getNextInvoiceDate(tx.invoiceDate, i)
@@ -372,6 +383,54 @@ export const transactionManager: TransactionManagerActions = {
       }
 
       if (mode === 'single' || (!target.recurringGroupId && !target.installmentGroupId)) {
+        // Se estava avulsa e o usuário ativou "Fixa" na edição, gera os meses restantes do mesmo ano
+        const convertedToRecurring =
+          !target.recurringGroupId && !target.installmentGroupId && Boolean(updated.isRecurring);
+
+        if (convertedToRecurring) {
+          const recurringGroupId = crypto.randomUUID();
+          const baseTx: Transaction = {
+            ...target,
+            ...updated,
+            isRecurring: true,
+            recurringPeriod: 'monthly',
+            recurringGroupId,
+          };
+          if (updated.type === 'expense' && !updated.creditCardId) {
+            delete baseTx.creditCardId;
+            delete baseTx.invoiceDate;
+          }
+
+          const refDate = baseTx.creditCardId && baseTx.invoiceDate ? baseTx.invoiceDate : baseTx.date;
+          const monthsInYear = getRemainingMonthsInYear(refDate);
+          const futureTxs: Transaction[] = [];
+
+          for (let i = 1; i < monthsInYear; i++) {
+            const recDate = getNextMonthDate(baseTx.date, i);
+            const recInvoiceDate =
+              baseTx.creditCardId && baseTx.invoiceDate
+                ? getNextInvoiceDate(baseTx.invoiceDate, i)
+                : baseTx.invoiceDate;
+
+            futureTxs.push({
+              ...baseTx,
+              id: crypto.randomUUID(),
+              amount: baseTx.isDecreasing && baseTx.initialAmount !== undefined ? baseTx.initialAmount : baseTx.amount,
+              date: recDate,
+              invoiceDate: recInvoiceDate,
+              paid: false,
+              createdAt: new Date().toISOString(),
+            });
+          }
+
+          if (userId && futureTxs.length > 0) {
+            upsertTransactionsDirectlyToSupabase([baseTx, ...futureTxs], userId);
+          }
+
+          const mapped = prev.map(t => (t.id === id ? baseTx : t));
+          return [...futureTxs, ...mapped];
+        }
+
         return prev.map(t => {
           if (t.id === id) {
             const next = { ...t, ...updated };

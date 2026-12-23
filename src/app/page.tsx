@@ -277,6 +277,8 @@ function DashboardContent() {
       <main
         className={`flex-1 min-w-0 w-full px-2 py-3 sm:p-6 lg:p-8 space-y-4 sm:space-y-6 transition-all duration-300 ${
           activeTab === 'reports' || isSidebarCollapsed ? 'max-w-none' : 'max-w-7xl mx-auto'
+        } ${
+          activeTab !== 'transactions' && activeTab !== 'reports' ? 'md:[zoom:0.9]' : ''
         }`}
       >
         {isReadOnly && (

@@ -140,8 +140,21 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </div>
         </div>
 
-        {/* Alternador de Abas Superiores */}
-        <div className="flex flex-wrap items-center bg-slate-950/80 border border-slate-800 p-1 rounded-2xl text-xs self-start sm:self-auto gap-1">
+        {/* Ações + Alternador de Abas Superiores */}
+        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+          {activeTab === 'matrix' && (
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event('poupix:export-annual-matrix-csv'))}
+              className="hidden md:flex items-center gap-1.5 px-3.5 py-2 bg-teal-600 hover:bg-teal-500 text-white rounded-xl text-xs font-semibold shadow transition-colors cursor-pointer"
+              title="Exportar planilha completa em CSV"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Exportar CSV</span>
+            </button>
+          )}
+
+          <div className="flex flex-wrap items-center bg-slate-950/80 border border-slate-800 p-1 rounded-2xl text-xs gap-1">
           <button
             type="button"
             onClick={() => handleSelectTab('matrix')}
@@ -180,13 +193,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             <span className="hidden sm:inline">Demonstrativo & Exportação</span>
             <span className="inline sm:hidden">Exportação</span>
           </button>
+          </div>
         </div>
       </div>
 
       {/* Conteúdo da Aba 0: Matriz Anual (Desktop Horizontal + Mobile Vertical) */}
       {activeTab === 'matrix' && (
         <div>
-          <div className="hidden md:block">
+          <div className="hidden md:block" style={{ zoom: 0.7 }}>
             <AnnualMatrixReportView onBack={onBack} onEditTransaction={onEditTransaction} />
           </div>
           <div className="block md:hidden">

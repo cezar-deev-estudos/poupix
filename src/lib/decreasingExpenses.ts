@@ -124,8 +124,10 @@ export function applyDecreasingDeduction(
 
   // CASO 1: A nova transação é uma despesa normal e deve abater a decrescente prevista existente
   if (!newTx.isDecreasing) {
+    if (newTx.ignoreInTotals) return { updatedTxs: existingTxs };
     const decIndex = existingTxs.findIndex(t => {
       if (t.type !== 'expense' || !t.isDecreasing) return false;
+      if (newTx.categoryId && t.categoryId && newTx.categoryId !== t.categoryId) return false;
       const decPeriod = getTransactionBudgetPeriod(t, creditCards);
       if (decPeriod !== txPeriod) return false;
       const decNanoName = getMatchingNanoName(t, categories);
@@ -167,10 +169,11 @@ export function applyDecreasingDeduction(
       newTx.initialAmount = newTx.amount;
     }
 
-    // Somar todas as despesas normais já existentes no mesmo mês com o mesmo nanoTag
+    // Somar todas as despesas normais já existentes no mesmo mês com o mesmo nanoTag e mesma subcategoria
     const matchingExpensesSum = existingTxs
       .filter(t => {
-        if (t.type !== 'expense' || t.isDecreasing || t.id === newTx.id) return false;
+        if (t.type !== 'expense' || t.isDecreasing || t.ignoreInTotals || t.id === newTx.id) return false;
+        if (newTx.categoryId && t.categoryId && newTx.categoryId !== t.categoryId) return false;
         const tPeriod = getTransactionBudgetPeriod(t, creditCards);
         if (tPeriod !== txPeriod) return false;
         const tNano = getMatchingNanoName(t, categories);
@@ -202,15 +205,16 @@ export function reconcileAllDecreasingExpenses(
   const deductionsMap = new Map<string, number>();
 
   transactions.forEach(tx => {
-    // Apenas despesas normais (não decrescentes) abatem a decrescente correspondente
-    if (tx.type !== 'expense' || tx.isDecreasing || !tx.amount) return;
+    // Apenas despesas normais (não decrescentes e não ignoradas) abatem a decrescente correspondente
+    if (tx.type !== 'expense' || tx.isDecreasing || tx.ignoreInTotals || !tx.amount) return;
 
     const txPeriod = getTransactionBudgetPeriod(tx, creditCards);
     const txNano = getMatchingNanoName(tx, categories);
     if (!txPeriod || !txNano) return;
 
-    // Encontra a despesa decrescente correspondente no mesmo mês
+    // Encontra a despesa decrescente correspondente no mesmo mês e mesma subcategoria
     const targetDec = decExpenses.find(dec => {
+      if (tx.categoryId && dec.categoryId && tx.categoryId !== dec.categoryId) return false;
       const decPeriod = getTransactionBudgetPeriod(dec, creditCards);
       if (decPeriod !== txPeriod) return false;
       const decNano = getMatchingNanoName(dec, categories);

@@ -29,13 +29,13 @@ export const NanoCategoriesModal: React.FC<NanoCategoriesModalProps> = ({
   const [editYear, setEditYear] = useState<string>('');
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
-  const [yearFilter, setYearFilter] = useState<'all' | number>(currentYear);
+  const [yearFilter, setYearFilter] = useState<'all' | number>('all');
 
   useEffect(() => {
     if (isOpen) {
-      setYearFilter(currentYear);
+      setYearFilter('all');
     }
-  }, [isOpen, subcategory?.id, currentYear]);
+  }, [isOpen, subcategory?.id]);
 
   const currentNanos = subcategory?.nanoCategories || [];
 
@@ -157,7 +157,7 @@ export const NanoCategoriesModal: React.FC<NanoCategoriesModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden">
+      <div className="w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-slate-800 bg-slate-950/40">
           <div className="flex items-center gap-3">
@@ -189,8 +189,8 @@ export const NanoCategoriesModal: React.FC<NanoCategoriesModalProps> = ({
 
         {/* Form para adicionar nova */}
         <form onSubmit={handleAdd} className="p-4 bg-slate-950/20 border-b border-slate-800 space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-            <div className="sm:col-span-5">
+          <div className="grid grid-cols-2 sm:grid-cols-12 gap-2">
+            <div className="col-span-2 sm:col-span-5">
               <label className="block text-[11px] text-slate-400 mb-1">Nome da Despesa Frequente</label>
               <input
                 type="text"
@@ -203,8 +203,8 @@ export const NanoCategoriesModal: React.FC<NanoCategoriesModalProps> = ({
                 className="w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none transition-colors"
               />
             </div>
-            <div className="sm:col-span-4">
-              <label className="block text-[11px] text-slate-400 mb-1">Teto Mensal (R$) (Opcional)</label>
+            <div className="col-span-1 sm:col-span-4">
+              <label className="block text-[11px] text-slate-400 mb-1">Teto Mensal (R$)</label>
               <div className="relative">
                 <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] text-slate-500">R$</span>
                 <input
@@ -216,7 +216,7 @@ export const NanoCategoriesModal: React.FC<NanoCategoriesModalProps> = ({
                 />
               </div>
             </div>
-            <div className="sm:col-span-3">
+            <div className="col-span-1 sm:col-span-3">
               <label className="block text-[11px] text-slate-400 mb-1">Ano Vigente</label>
               <select
                 value={newYear}
@@ -329,8 +329,8 @@ export const NanoCategoriesModal: React.FC<NanoCategoriesModalProps> = ({
                     key={nano.id}
                     className="p-2.5 bg-slate-950 border border-emerald-500/40 rounded-xl space-y-2"
                   >
-                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                      <div className="sm:col-span-5">
+                    <div className="grid grid-cols-2 sm:grid-cols-12 gap-2">
+                      <div className="col-span-2 sm:col-span-5">
                         <label className="block text-[10px] text-slate-400 mb-0.5">Nome</label>
                         <input
                           type="text"
@@ -340,7 +340,7 @@ export const NanoCategoriesModal: React.FC<NanoCategoriesModalProps> = ({
                           placeholder="Nome"
                         />
                       </div>
-                      <div className="sm:col-span-4">
+                      <div className="col-span-1 sm:col-span-4">
                         <label className="block text-[10px] text-slate-400 mb-0.5">Teto (R$)</label>
                         <input
                           type="text"
@@ -350,7 +350,7 @@ export const NanoCategoriesModal: React.FC<NanoCategoriesModalProps> = ({
                           placeholder="Teto (R$)"
                         />
                       </div>
-                      <div className="sm:col-span-3">
+                      <div className="col-span-1 sm:col-span-3">
                         <label className="block text-[10px] text-slate-400 mb-0.5">Ano</label>
                         <select
                           value={editYear}
@@ -394,27 +394,40 @@ export const NanoCategoriesModal: React.FC<NanoCategoriesModalProps> = ({
                     isActive ? 'border-slate-800/80 hover:border-slate-700/80' : 'border-slate-800/40 opacity-60'
                   }`}
                 >
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className={`w-2 h-2 rounded-full ${isActive ? 'bg-emerald-400' : 'bg-slate-600'}`} />
-                    <span className={`font-medium ${isActive ? 'text-slate-200' : 'text-slate-400 line-through'}`}>
-                      {nano.name}
-                    </span>
-                    {nano.year ? (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-950/60 border border-indigo-800/60 text-indigo-300">
-                        {nano.year}
+                  <div className="flex-1 min-w-0 flex flex-col sm:grid sm:grid-cols-[minmax(0,1fr)_88px_128px] sm:items-center gap-1.5 sm:gap-2 mr-3">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${isActive ? 'bg-emerald-400' : 'bg-slate-600'}`} />
+                      <span
+                        className={`font-medium truncate ${isActive ? 'text-slate-200' : 'text-slate-400 line-through'}`}
+                        title={nano.name}
+                      >
+                        {nano.name}
                       </span>
-                    ) : (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400">
-                        Todos os anos
-                      </span>
-                    )}
-                    {nano.budgetLimit && nano.budgetLimit > 0 ? (
-                      <span className="text-[11px] text-slate-400 px-2 py-0.5 rounded-md bg-slate-900 border border-slate-800">
-                        Teto: {formatCurrency(nano.budgetLimit)}
-                      </span>
-                    ) : (
-                      <span className="text-[10px] text-slate-500">Sem teto</span>
-                    )}
+                    </div>
+
+                    <div className="flex items-center gap-2 pl-4 sm:pl-0 sm:contents">
+                      <div className="flex sm:justify-center">
+                        {nano.year ? (
+                          <span className="text-[10px] px-2 py-0.5 rounded bg-indigo-950/60 border border-indigo-800/60 text-indigo-300 whitespace-nowrap">
+                            {nano.year}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400 whitespace-nowrap">
+                            Todos os anos
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex sm:justify-start">
+                        {nano.budgetLimit && nano.budgetLimit > 0 ? (
+                          <span className="text-[11px] text-slate-400 px-2 py-0.5 rounded-md bg-slate-900 border border-slate-800 whitespace-nowrap tabular-nums">
+                            Teto: {formatCurrency(nano.budgetLimit)}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-slate-500 whitespace-nowrap">Sem teto</span>
+                        )}
+                      </div>
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-2">

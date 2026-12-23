@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { Transaction, Account, CreditCard, Category } from '@/types/finance';
-import { applyDecreasingDeduction } from '@/lib/decreasingExpenses';
+import { applyDecreasingDeduction, reconcileAllDecreasingExpenses } from '@/lib/decreasingExpenses';
 import { isTransactionLockedForDeletion, isCardTransactionLockedForEdit } from '@/lib/invoiceHelpers';
+import { getRemainingMonthsInYear } from '@/hooks/useTransactionsManager';
 
 describe('Transaction Engine & Specialized Flows', () => {
   const mockAccounts: Account[] = [
@@ -213,5 +214,40 @@ describe('Transaction Engine & Specialized Flows', () => {
     expect(isTransactionLockedForDeletion(openAccTx, [closedCard], [openAccTx]).locked).toBe(false);
     expect(isTransactionLockedForDeletion(cardTxInClosed, [closedCard], [cardTxInClosed]).locked).toBe(true);
     expect(isCardTransactionLockedForEdit(cardTxInClosed, [closedCard], [cardTxInClosed]).locked).toBe(true);
+  });
+
+  it('deve limitar a geração de despesas fixas ao restante do mesmo ano (sem vazar para o ano seguinte)', () => {
+    expect(getRemainingMonthsInYear('2027-01-10')).toBe(12);
+    expect(getRemainingMonthsInYear('2027-04-15')).toBe(9);
+    expect(getRemainingMonthsInYear('2027-12-05')).toBe(1);
+  });
+
+  it('não deve abater despesa prevista de uma subcategoria usando despesa de mesmo nome de outra subcategoria', () => {
+    const decCarro: Transaction = {
+      id: 'dec-carro',
+      description: 'Manutenção',
+      amount: 200,
+      initialAmount: 200,
+      date: '2027-03-29',
+      type: 'expense',
+      categoryId: 'sub-carro',
+      paid: false,
+      isDecreasing: true,
+      createdAt: '2027-03-01',
+    };
+    const expCasa: Transaction = {
+      id: 'exp-casa',
+      description: 'Manutenção',
+      amount: 69.9,
+      date: '2027-03-10',
+      type: 'expense',
+      categoryId: 'sub-casa',
+      paid: false,
+      createdAt: '2027-03-01',
+    };
+
+    const reconciled = reconcileAllDecreasingExpenses([decCarro, expCasa], [], []);
+    const updatedDec = reconciled.find(t => t.id === 'dec-carro');
+    expect(updatedDec?.amount).toBe(200);
   });
 });
