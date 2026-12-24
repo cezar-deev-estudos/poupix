@@ -8,6 +8,7 @@ import { reconcileAllDecreasingExpenses, getMatchingNanoName, normalizeKey } fro
 import { getTransactionInvoicePeriod, isSameId } from '@/lib/invoiceHelpers';
 import { calculateAccountMonthlyBalance } from '@/lib/accountBalance';
 import { fetchBaselinesByYear, saveBudgetBaseline, updateBudgetBaseline, deleteBudgetBaseline } from '@/lib/supabase/baselineService';
+import { loadUserPreferencesFromSupabase, upsertUserPreferencesToSupabase } from '@/lib/supabase/syncService';
 import { BaselineManageModal } from './BaselineManageModal';
 import { AnnualReportDrilldownPopover, DrilldownPopoverTarget } from './AnnualReportDrilldownPopover';
 import {
@@ -32,6 +33,9 @@ import {
   GripVertical,
   ArrowUp,
   ArrowDown,
+  Pencil,
+  Check,
+  X,
 } from 'lucide-react';
 
 const MONTH_SHORT_NAMES = [
@@ -75,6 +79,43 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
   const [isBaselineModalOpen, setIsBaselineModalOpen] = useState(false);
   const [baselineModalTab, setBaselineModalTab] = useState<'save' | 'manage'>('save');
   const [isLoadingBaselines, setIsLoadingBaselines] = useState(false);
+
+  // Renda Base mensal por ano (persistida no Supabase em user_preferences.annual_base_incomes)
+  const [annualBaseIncomes, setAnnualBaseIncomes] = useState<Record<string, number>>({});
+  const [isEditingBaseIncome, setIsEditingBaseIncome] = useState(false);
+  const [baseIncomeInput, setBaseIncomeInput] = useState('');
+
+  useEffect(() => {
+    if (!userId) return;
+    loadUserPreferencesFromSupabase(userId).then(prefs => {
+      if (prefs?.annual_base_incomes && typeof prefs.annual_base_incomes === 'object') {
+        setAnnualBaseIncomes(prefs.annual_base_incomes);
+      }
+    });
+  }, [userId]);
+
+  const currentYearBaseIncome = Number(annualBaseIncomes[String(reportYear)] || 0);
+
+  const handleStartEditBaseIncome = () => {
+    setBaseIncomeInput(
+      currentYearBaseIncome > 0
+        ? currentYearBaseIncome.toFixed(2).replace('.', ',')
+        : ''
+    );
+    setIsEditingBaseIncome(true);
+  };
+
+  const handleSaveBaseIncome = async () => {
+    const cleaned = baseIncomeInput.replace(/\./g, '').replace(',', '.').replace(/[^\d.]/g, '');
+    const parsed = parseFloat(cleaned);
+    const nextValue = !isNaN(parsed) && parsed >= 0 ? Number(parsed.toFixed(2)) : 0;
+    const nextMap = { ...annualBaseIncomes, [String(reportYear)]: nextValue };
+    setAnnualBaseIncomes(nextMap);
+    setIsEditingBaseIncome(false);
+    if (userId) {
+      await upsertUserPreferencesToSupabase(userId, { annual_base_incomes: nextMap });
+    }
+  };
 
   // Carregar snapshots do ano atual selecionado direto do Supabase
   const loadYearBaselines = useCallback(async () => {
@@ -807,9 +848,16 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
       // Micro-badge vertical de Meta % quando o botão estiver ativo em células mensais de despesa/investimento
       let monthPercBadge = null;
       if (showRevenuePercentages && monthIdx !== undefined && currentVal > 0 && (type === 'expense' || type === 'investment')) {
-        const monthIncome = displayIncomeTotals[monthIdx] || 0;
-        if (monthIncome > 0) {
-          const actualPerc = (currentVal / monthIncome) * 100;
+        const referenceIncome =
+          currentYearBaseIncome > 0
+            ? currentYearBaseIncome
+            : displayIncomeTotals[monthIdx] || 0;
+        const referenceLabel =
+          currentYearBaseIncome > 0
+            ? `da Renda Base ${reportYear} (${formatCurrency(currentYearBaseIncome)})`
+            : `da receita de ${MONTH_SHORT_NAMES[monthIdx]}`;
+        if (referenceIncome > 0) {
+          const actualPerc = (currentVal / referenceIncome) * 100;
           const hasTarget = typeof targetPerc === 'number' && targetPerc > 0;
           const isOverTarget = hasTarget && actualPerc > targetPerc;
 
@@ -831,8 +879,8 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
               className={`text-[9px] font-semibold tracking-tight px-1 py-0.2 rounded border inline-flex items-center gap-0.5 mt-0.5 whitespace-nowrap ${badgeColor}`}
               title={
                 hasTarget
-                  ? `${actualPerc.toFixed(1)}% da receita de ${MONTH_SHORT_NAMES[monthIdx]} (Meta: ${targetPerc}% - ${isOverTarget ? 'Acima' : 'Dentro'})`
-                  : `${actualPerc.toFixed(1)}% da receita de ${MONTH_SHORT_NAMES[monthIdx]}`
+                  ? `${actualPerc.toFixed(1)}% ${referenceLabel} (Meta: ${targetPerc}% - ${isOverTarget ? 'Acima' : 'Dentro'})`
+                  : `${actualPerc.toFixed(1)}% ${referenceLabel}`
               }
             >
               <span>{actualPerc.toFixed(1)}%</span>
@@ -1592,7 +1640,68 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
       )}
 
       {/* Cards de Resumo Anual no Topo da Planilha */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+        {/* Card Editável: Renda Base do Ano */}
+        <div className="bg-slate-900/60 border border-slate-800/80 hover:border-amber-500/40 rounded-2xl p-3 flex items-center justify-between transition-colors">
+          <div className="min-w-0 flex-1 pr-2">
+            <span className="text-slate-400 text-[11px] flex items-center gap-1.5">
+              <span>Renda Base {reportYear}</span>
+              {!isEditingBaseIncome && (
+                <button
+                  type="button"
+                  onClick={handleStartEditBaseIncome}
+                  className="text-slate-500 hover:text-amber-300 transition-colors cursor-pointer"
+                  title={`Editar Renda Base de ${reportYear}`}
+                >
+                  <Pencil className="w-3 h-3" />
+                </button>
+              )}
+            </span>
+            {isEditingBaseIncome ? (
+              <div className="flex items-center gap-1 mt-1">
+                <input
+                  type="text"
+                  autoFocus
+                  value={baseIncomeInput}
+                  onChange={e => setBaseIncomeInput(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') handleSaveBaseIncome();
+                    if (e.key === 'Escape') setIsEditingBaseIncome(false);
+                  }}
+                  placeholder="9.060,00"
+                  className="w-full bg-slate-950 border border-amber-500/60 rounded-lg px-2 py-0.5 text-sm font-bold text-amber-300 outline-none tabular-nums"
+                />
+                <button
+                  type="button"
+                  onClick={handleSaveBaseIncome}
+                  className="p-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer shrink-0"
+                  title="Salvar"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingBaseIncome(false)}
+                  className="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer shrink-0"
+                  title="Cancelar"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={handleStartEditBaseIncome}
+                className="text-left text-base font-bold text-amber-300 hover:text-amber-200 transition-colors cursor-pointer block truncate tabular-nums"
+                title="Clique para definir ou alterar sua renda base mensal"
+              >
+                {currentYearBaseIncome > 0 ? formatCurrency(currentYearBaseIncome) : 'Definir...'}
+              </button>
+            )}
+          </div>
+          <Wallet className="w-6 h-6 text-amber-400/40 shrink-0" />
+        </div>
+
         <div className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-3 flex items-center justify-between">
           <div>
             <span className="text-slate-400 text-[11px] block">Receitas Totais {reportYear}</span>

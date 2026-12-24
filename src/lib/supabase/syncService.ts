@@ -819,6 +819,7 @@ export interface UserPreferencesRecord {
   last_active_tab?: string;
   last_active_report_subtab?: string;
   monitor_thresholds?: MonitorThresholds;
+  annual_base_incomes?: Record<string, number>;
 }
 
 export const loadUserPreferencesFromSupabase = async (

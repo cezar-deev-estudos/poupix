@@ -205,7 +205,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         onClick={(e) => e.stopPropagation()}
         className={`bg-slate-900 border border-slate-800 rounded-3xl w-full ${
           isExpanded ? 'max-w-4xl' : 'max-w-lg'
-        } max-h-[92vh] overflow-hidden shadow-2xl flex flex-col transition-all duration-300 my-auto`}
+        } max-h-[92vh] overflow-hidden shadow-2xl flex flex-col transition-all duration-300 my-auto md:[zoom:0.8]`}
       >
         {/* Header com Título e Botão Fechar no Topo */}
         <div className="px-6 pt-5 pb-3 border-b border-slate-800/80 bg-slate-950/60 space-y-3">

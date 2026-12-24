@@ -141,7 +141,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         </div>
 
         {/* Ações + Alternador de Abas Superiores */}
-        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
           {activeTab === 'matrix' && (
             <button
               type="button"
@@ -154,7 +154,20 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </button>
           )}
 
-          <div className="flex flex-wrap items-center bg-slate-950/80 border border-slate-800 p-1 rounded-2xl text-xs gap-1">
+          {/* Mobile: lista de seleção compacta para economizar espaço vertical */}
+          <select
+            value={activeTab}
+            onChange={(e) => handleSelectTab(e.target.value as 'balance' | 'matrix' | 'statement')}
+            aria-label="Selecionar tipo de relatório"
+            className="sm:hidden w-full bg-slate-950/90 border border-emerald-500/40 rounded-xl px-3 py-2 text-xs font-semibold text-emerald-300 outline-none focus:border-emerald-400 cursor-pointer"
+          >
+            <option value="matrix">Matriz Horizontal Anual</option>
+            <option value="balance">Balanço Mensal</option>
+            <option value="statement">Demonstrativo &amp; Exportação</option>
+          </select>
+
+          {/* Desktop: abas horizontais */}
+          <div className="hidden sm:flex flex-wrap items-center bg-slate-950/80 border border-slate-800 p-1 rounded-2xl text-xs gap-1">
           <button
             type="button"
             onClick={() => handleSelectTab('matrix')}
