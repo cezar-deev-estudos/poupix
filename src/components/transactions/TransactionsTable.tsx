@@ -670,34 +670,13 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
               if (!matched?.year) return null;
               return (
                 <span
-                  className="inline-flex items-center px-1.5 py-0.5 rounded bg-indigo-950/70 border border-indigo-700/50 text-indigo-300 text-[10px] font-normal shrink-0"
+                  className="text-sky-400 text-[11px] font-normal shrink-0"
                   title={`Nano-categoria vigente para ${matched.year}`}
                 >
-                  {matched.year}
+                  - {matched.year}
                 </span>
               );
             })()}
-            {tx.isRecurring && (
-              <span className="inline-flex items-center gap-0.5 bg-indigo-950/80 text-indigo-300 border border-indigo-800/70 text-[10px] font-medium px-1.5 py-0.5 rounded-md shrink-0 shadow-sm" title="Despesa/Receita Fixa">
-                <Repeat className="w-2.5 h-2.5" /> Fixo
-              </span>
-            )}
-            {tx.isDecreasing && (
-              <span className="inline-flex items-center gap-0.5 bg-rose-950/80 text-rose-300 border border-rose-800/70 text-[10px] font-medium px-1.5 py-0.5 rounded-md shrink-0 shadow-sm" title="Despesa Prevista (Reserva mensal decrescente)">
-                📉 Previsto
-              </span>
-            )}
-            {tx.attachmentUrl && (
-              <button
-                type="button"
-                onClick={() => setViewingAttachmentUrl(tx.attachmentUrl || null)}
-                className="inline-flex items-center gap-1 bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 border border-emerald-700/60 text-[10px] font-semibold px-1.5 py-0.5 rounded-md shrink-0 shadow-sm transition-colors cursor-pointer"
-                title="Clique para visualizar o comprovante anexado"
-              >
-                <Paperclip className="w-2.5 h-2.5 text-emerald-400" />
-                <span>Anexo</span>
-              </button>
-            )}
           </div>
 
           {/* Observação */}
@@ -710,13 +689,32 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
             </span>
           )}
 
-          {/* Tags */}
-          {tx.tags && tx.tags.length > 0 && (
-            <div className="flex flex-wrap gap-1 mt-1">
-              {tx.tags.map((tag, idx) => (
+          {/* Badges compactas abaixo da observação: Fixo, Anexo e Tags */}
+          {(tx.isRecurring || tx.attachmentUrl || (tx.tags && tx.tags.length > 0)) && (
+            <div className="flex flex-wrap items-center gap-1 mt-1">
+              {tx.isRecurring && (
+                <span
+                  className="inline-flex items-center gap-0.5 bg-indigo-950/80 text-indigo-300 border border-indigo-800/70 text-[9px] font-medium px-1.5 py-0 rounded leading-4 shrink-0"
+                  title="Despesa/Receita Fixa"
+                >
+                  <Repeat className="w-2 h-2" /> Fixo
+                </span>
+              )}
+              {tx.attachmentUrl && (
+                <button
+                  type="button"
+                  onClick={() => setViewingAttachmentUrl(tx.attachmentUrl || null)}
+                  className="inline-flex items-center gap-0.5 bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 border border-emerald-700/60 text-[9px] font-medium px-1.5 py-0 rounded leading-4 shrink-0 transition-colors cursor-pointer"
+                  title="Clique para visualizar o comprovante anexado"
+                >
+                  <Paperclip className="w-2 h-2 text-emerald-400" />
+                  <span>Anexo</span>
+                </button>
+              )}
+              {tx.tags && tx.tags.map((tag, idx) => (
                 <span
                   key={idx}
-                  className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-medium bg-indigo-500/15 text-indigo-300 border border-indigo-500/30"
+                  className="inline-flex items-center px-1.5 py-0 rounded text-[9px] font-medium leading-4 bg-indigo-500/15 text-indigo-300 border border-indigo-500/30"
                 >
                   #{tag.replace(/^#/, '')}
                 </span>
@@ -798,14 +796,27 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
 
         {/* Valor */}
         <td
-          className={`py-3 px-2.5 text-right font-bold whitespace-nowrap ${isIncome
+          className={`py-3 px-2.5 text-right font-bold whitespace-nowrap ${
+            tx.isDecreasing
+              ? 'text-amber-400'
+              : isIncome
               ? 'text-emerald-400'
               : isExpense
-                ? 'text-rose-400'
-                : 'text-blue-400'
-            }`}
+              ? 'text-rose-400'
+              : 'text-blue-400'
+          }`}
         >
-          {formatCurrency(tx.amount)}
+          <div className="flex flex-col items-end gap-0.5">
+            {tx.isDecreasing && (
+              <span
+                className="inline-flex items-center gap-0.5 bg-amber-950/70 text-amber-300 border border-amber-700/60 text-[9px] font-medium px-1.5 py-0.2 rounded-md shadow-sm"
+                title="Despesa Prevista (Reserva mensal decrescente)"
+              >
+                📉 Previsto
+              </span>
+            )}
+            <span>{formatCurrency(tx.amount)}</span>
+          </div>
         </td>
 
         {/* Ações */}

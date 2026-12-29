@@ -1302,25 +1302,29 @@ export const MobileTransactionsView: React.FC<MobileTransactionsViewProps> = ({
                         )}
 
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 flex-wrap">
+                          <div className="flex items-center gap-1.5 min-w-0">
                             <span className="font-normal text-slate-100 text-xs truncate">
                               {tx.description}
                             </span>
-                            {tx.isRecurring && (
-                              <span className="inline-flex items-center gap-0.5 bg-indigo-950/80 text-indigo-300 border border-indigo-800/70 text-[9px] font-normal px-1.5 py-0.2 rounded-md shrink-0 shadow-sm" title="Despesa/Receita Fixa">
-                                <Repeat className="w-2 h-2" /> Fixo
-                              </span>
-                            )}
-                            {tx.isDecreasing && (
-                              <span className="inline-flex items-center gap-0.5 bg-rose-950/80 text-rose-300 border border-rose-800/70 text-[9px] font-normal px-1.5 py-0.2 rounded-md shrink-0 shadow-sm" title="Despesa Prevista (Reserva mensal decrescente)">
-                                📉 Previsto
-                              </span>
-                            )}
-                            {tx.attachmentUrl && (
-                              <span className="inline-flex items-center gap-0.5 bg-emerald-950/80 text-emerald-300 border border-emerald-700/60 text-[9px] font-medium px-1.5 py-0.2 rounded-md shrink-0 shadow-sm" title="Comprovante anexado">
-                                <Paperclip className="w-2 h-2 text-emerald-400" /> Anexo
-                              </span>
-                            )}
+                            {(() => {
+                              if (isGroupedCard || !cat?.nanoCategories?.length) return null;
+                              const cleanDesc = (tx.description || '').replace(/\s*\(\d+\/\d+\)\s*$/, '').trim().toLowerCase();
+                              if (!cleanDesc) return null;
+                              const txYear = tx.date ? parseInt(tx.date.substring(0, 4), 10) : NaN;
+                              const matchingNanos = cat.nanoCategories.filter(
+                                n => n.active !== false && n.name.trim().toLowerCase() === cleanDesc
+                              );
+                              const matched = matchingNanos.find(n => n.year === txYear) || matchingNanos.find(n => Boolean(n.year));
+                              if (!matched?.year) return null;
+                              return (
+                                <span
+                                  className="text-sky-400 text-[11px] font-normal shrink-0"
+                                  title={`Nano-categoria vigente para ${matched.year}`}
+                                >
+                                  - {matched.year}
+                                </span>
+                              );
+                            })()}
                           </div>
                           <div className="text-[11px] text-slate-400 flex items-center gap-1.5 truncate mt-0.5">
                             <span className="truncate">{categoryName}</span>
@@ -1342,13 +1346,29 @@ export const MobileTransactionsView: React.FC<MobileTransactionsViewProps> = ({
                             </p>
                           )}
 
-                          {/* Tags */}
-                          {tx.tags && tx.tags.length > 0 && (
-                            <div className="flex flex-wrap gap-1 mt-1">
-                              {tx.tags.map((tag, idx) => (
+                          {/* Badges compactas abaixo da observação: Fixo, Anexo e Tags */}
+                          {(tx.isRecurring || tx.attachmentUrl || (tx.tags && tx.tags.length > 0)) && (
+                            <div className="flex flex-wrap items-center gap-1 mt-1">
+                              {tx.isRecurring && (
+                                <span
+                                  className="inline-flex items-center gap-0.5 bg-indigo-950/80 text-indigo-300 border border-indigo-800/70 text-[9px] font-medium px-1.5 py-0 rounded leading-4 shrink-0"
+                                  title="Despesa/Receita Fixa"
+                                >
+                                  <Repeat className="w-2 h-2" /> Fixo
+                                </span>
+                              )}
+                              {tx.attachmentUrl && (
+                                <span
+                                  className="inline-flex items-center gap-0.5 bg-emerald-950/80 text-emerald-300 border border-emerald-700/60 text-[9px] font-medium px-1.5 py-0 rounded leading-4 shrink-0"
+                                  title="Comprovante anexado"
+                                >
+                                  <Paperclip className="w-2 h-2 text-emerald-400" /> Anexo
+                                </span>
+                              )}
+                              {tx.tags && tx.tags.map((tag, idx) => (
                                 <span
                                   key={idx}
-                                  className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-indigo-500/15 text-indigo-300 border border-indigo-500/30"
+                                  className="inline-flex items-center px-1.5 py-0 rounded text-[9px] font-medium leading-4 bg-indigo-500/15 text-indigo-300 border border-indigo-500/30"
                                 >
                                   #{tag.replace(/^#/, '')}
                                 </span>
@@ -1359,20 +1379,31 @@ export const MobileTransactionsView: React.FC<MobileTransactionsViewProps> = ({
                       </div>
 
                       {/* Valor e Botão de Status */}
-                      <div className="flex items-center gap-2.5 shrink-0 ml-3 self-center">
-                        <span
-                          className={`text-xs font-normal ${
-                            isIncome
-                              ? 'text-emerald-400'
-                              : isExpense
-                              ? 'text-rose-400'
-                              : 'text-blue-400'
-                          }`}
-                        >
-                          {formatCurrency(tx.amount)}
-                        </span>
+                      <div className="flex flex-col items-end gap-1 shrink-0 ml-3 self-center">
+                        {tx.isDecreasing && (
+                          <span
+                            className="inline-flex items-center gap-0.5 bg-amber-950/70 text-amber-300 border border-amber-700/60 text-[9px] font-medium px-1.5 py-0.2 rounded-md shadow-sm"
+                            title="Despesa Prevista (Reserva mensal decrescente)"
+                          >
+                            📉 Previsto
+                          </span>
+                        )}
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            className={`text-xs font-normal tabular-nums ${
+                              tx.isDecreasing
+                                ? 'text-amber-400'
+                                : isIncome
+                                ? 'text-emerald-400'
+                                : isExpense
+                                ? 'text-rose-400'
+                                : 'text-blue-400'
+                            }`}
+                          >
+                            {formatCurrency(tx.amount)}
+                          </span>
 
-                        <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-1">
                           <button
                             type="button"
                             onClick={(e) => togglePaid(e, tx.id, isEffectivelyPaid, tx)}
@@ -1399,6 +1430,7 @@ export const MobileTransactionsView: React.FC<MobileTransactionsViewProps> = ({
                               <CreditCard className="w-3 h-3" />
                             </div>
                           )}
+                        </div>
                         </div>
                       </div>
                     </div>
