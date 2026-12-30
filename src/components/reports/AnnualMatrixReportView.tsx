@@ -768,6 +768,69 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
     });
   }, [transactions, creditCards, categories, reportYear]);
 
+  // Resumo informativo mês a mês de Despesas Previstas (restantes / decrescentes) do ano
+  const forecastMonthlySummary = useMemo(() => {
+    const reconciled = reconcileAllDecreasingExpenses(transactions, creditCards, categories);
+    const totals = new Array<number>(12).fill(0);
+    const txsByMonth: Transaction[][] = Array.from({ length: 12 }, () => []);
+    const allTxs: Transaction[] = [];
+
+    reconciled.forEach(tx => {
+      if (tx.type !== 'expense' || !tx.isDecreasing || tx.ignoreInTotals) return;
+      const amt = Number(tx.amount) || 0;
+      if (amt <= 0) return;
+
+      let y = 0;
+      let m = -1;
+      if (tx.creditCardId) {
+        const card = creditCards.find(c => isSameId(c.id, tx.creditCardId));
+        const p = getTransactionInvoicePeriod(tx, card);
+        y = p.year;
+        m = p.month;
+      } else if (tx.date) {
+        const [yy, mm] = tx.date.split('-').map(Number);
+        y = yy;
+        m = mm - 1;
+      }
+      if (y !== reportYear || m < 0 || m > 11) return;
+
+      totals[m] = Number((totals[m] + amt).toFixed(2));
+      txsByMonth[m].push(tx);
+      allTxs.push(tx);
+    });
+
+    const totalAnnual = Number(totals.reduce((s, v) => s + v, 0).toFixed(2));
+    return { totals, totalAnnual, txsByMonth, allTxs };
+  }, [transactions, creditCards, categories, reportYear]);
+
+  const handleOpenForecastDrilldown = useCallback(
+    (e: React.MouseEvent, monthIdx?: number) => {
+      e.stopPropagation();
+      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      const list = monthIdx !== undefined ? forecastMonthlySummary.txsByMonth[monthIdx] : forecastMonthlySummary.allTxs;
+      const total = monthIdx !== undefined ? forecastMonthlySummary.totals[monthIdx] : forecastMonthlySummary.totalAnnual;
+      if (list.length === 0) return;
+
+      setDrilldownTarget({
+        parentCategoryName: 'Despesas Previstas',
+        categoryColor: '#f59e0b',
+        categoryIcon: 'trending-down',
+        monthName: monthIdx !== undefined ? `${MONTH_SHORT_NAMES[monthIdx]}/${reportYear}` : `Ano ${reportYear}`,
+        transactions: list,
+        totalAmount: total,
+        anchorRect: {
+          top: rect.top,
+          bottom: rect.bottom,
+          left: rect.left,
+          right: rect.right,
+          width: rect.width,
+          height: rect.height,
+        },
+      });
+    },
+    [forecastMonthlySummary, reportYear]
+  );
+
   // Helper para renderizar célula comparativa de desvio respeitando a regra tipográfica:
   // - category: Mantém como está (branco com ênfase)
   // - subcategory: Como está, porém sem o negrito (font-normal)
@@ -2408,6 +2471,54 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                     );
                   })}
                 </>
+              )}
+
+              {/* ================= LINHA INFORMATIVA: DESPESAS PREVISTAS ================= */}
+              {(activeTab === 'all' || activeTab === 'expense' || activeTab === 'compare') && (
+                <tr
+                  className="bg-gradient-to-r from-amber-950/55 to-slate-900/90 font-bold border-t border-amber-900/50 transition-colors select-none"
+                  title="Linha informativa: soma das Despesas Previstas (restantes) em cada mês. Clique em um mês para listar os itens."
+                >
+                  <td className="p-3 pl-3 sticky left-0 z-10 bg-amber-950/85 border-r border-amber-900/70 text-amber-300 shadow-[2px_0_5px_rgba(0,0,0,0.5)]">
+                    <div className="flex items-center gap-2 pl-5">
+                      <TrendingDown className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span>DESPESAS PREVISTAS</span>
+                    </div>
+                  </td>
+                  {forecastMonthlySummary.totals.map((val, mIdx) => (
+                    <td
+                      key={`forecast-${mIdx}`}
+                      onClick={(e) => val > 0 && handleOpenForecastDrilldown(e, mIdx)}
+                      className={`p-3 text-right tabular-nums transition-colors ${
+                        val > 0
+                          ? 'text-amber-400 hover:bg-amber-900/35 cursor-pointer'
+                          : 'text-slate-600'
+                      }`}
+                      title={
+                        val > 0
+                          ? `Clique para ver ${forecastMonthlySummary.txsByMonth[mIdx].length} despesa(s) prevista(s) em ${MONTH_SHORT_NAMES[mIdx]}/${reportYear}`
+                          : undefined
+                      }
+                    >
+                      {val > 0 ? formatCurrency(val) : '-'}
+                    </td>
+                  ))}
+                  <td
+                    onClick={(e) => forecastMonthlySummary.totalAnnual > 0 && handleOpenForecastDrilldown(e)}
+                    className={`p-3 text-right tabular-nums bg-amber-950/40 border-l border-amber-900/50 transition-colors ${
+                      forecastMonthlySummary.totalAnnual > 0
+                        ? 'text-amber-300 hover:bg-amber-900/40 cursor-pointer'
+                        : 'text-slate-600'
+                    }`}
+                    title={
+                      forecastMonthlySummary.totalAnnual > 0
+                        ? `Clique para ver todas as ${forecastMonthlySummary.allTxs.length} despesas previstas em ${reportYear}`
+                        : undefined
+                    }
+                  >
+                    {forecastMonthlySummary.totalAnnual > 0 ? formatCurrency(forecastMonthlySummary.totalAnnual) : '-'}
+                  </td>
+                </tr>
               )}
 
               {/* ================= SEÇÃO: INVESTIMENTOS ================= */}

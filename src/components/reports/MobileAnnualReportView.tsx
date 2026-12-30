@@ -1001,6 +1001,70 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
     });
   }, [transactions, creditCards, categories, reportYear]);
 
+  // Resumo informativo de Despesas Previstas (restantes / decrescentes) no Mobile
+  const forecastMonthlySummary = useMemo(() => {
+    const reconciled = reconcileAllDecreasingExpenses(transactions, creditCards, categories);
+    const totals = new Array<number>(12).fill(0);
+    const txsByMonth: Transaction[][] = Array.from({ length: 12 }, () => []);
+    const allTxs: Transaction[] = [];
+
+    reconciled.forEach(tx => {
+      if (tx.type !== 'expense' || !tx.isDecreasing || tx.ignoreInTotals) return;
+      const amt = Number(tx.amount) || 0;
+      if (amt <= 0) return;
+
+      let y = 0;
+      let m = -1;
+      if (tx.creditCardId) {
+        const card = creditCards.find(c => isSameId(c.id, tx.creditCardId));
+        const p = getTransactionInvoicePeriod(tx, card);
+        y = p.year;
+        m = p.month;
+      } else if (tx.date) {
+        const [yy, mm] = tx.date.split('-').map(Number);
+        y = yy;
+        m = mm - 1;
+      }
+      if (y !== reportYear || m < 0 || m > 11) return;
+
+      totals[m] = Number((totals[m] + amt).toFixed(2));
+      txsByMonth[m].push(tx);
+      allTxs.push(tx);
+    });
+
+    const totalAnnual = Number(totals.reduce((s, v) => s + v, 0).toFixed(2));
+    return { totals, totalAnnual, txsByMonth, allTxs };
+  }, [transactions, creditCards, categories, reportYear]);
+
+  const handleOpenForecastDrilldown = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      const isAll = selectedMonthFilter === 'all';
+      const list = isAll ? forecastMonthlySummary.allTxs : forecastMonthlySummary.txsByMonth[selectedMonthFilter];
+      const total = isAll ? forecastMonthlySummary.totalAnnual : forecastMonthlySummary.totals[selectedMonthFilter];
+      if (list.length === 0) return;
+
+      setDrilldownTarget({
+        parentCategoryName: 'Despesas Previstas',
+        categoryColor: '#f59e0b',
+        categoryIcon: 'trending-down',
+        monthName: isAll ? `Ano ${reportYear}` : `${MONTH_SHORT_NAMES[selectedMonthFilter]}/${reportYear}`,
+        transactions: list,
+        totalAmount: total,
+        anchorRect: {
+          top: rect.top,
+          bottom: rect.bottom,
+          left: rect.left,
+          right: rect.right,
+          width: rect.width,
+          height: rect.height,
+        },
+      });
+    },
+    [forecastMonthlySummary, selectedMonthFilter, reportYear]
+  );
+
   const isPaidForCurrentFilter = (paidArr?: { count: number; unpaid: number }[]) => {
     if (!paidArr) return false;
     if (selectedMonthFilter === 'all') {
@@ -1851,6 +1915,40 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
           )}
         </div>
       )}
+
+      {/* 4.2 Faixa Informativa: DESPESAS PREVISTAS */}
+      {(activeTab === 'all' || activeTab === 'expense' || activeTab === 'compare') && (() => {
+        const forecastVal =
+          selectedMonthFilter === 'all'
+            ? forecastMonthlySummary.totalAnnual
+            : forecastMonthlySummary.totals[selectedMonthFilter];
+        const forecastCount =
+          selectedMonthFilter === 'all'
+            ? forecastMonthlySummary.allTxs.length
+            : forecastMonthlySummary.txsByMonth[selectedMonthFilter].length;
+        return (
+          <button
+            type="button"
+            onClick={(e) => forecastVal > 0 && handleOpenForecastDrilldown(e)}
+            className={`w-full flex items-center justify-between p-2.5 rounded-xl bg-amber-950/35 border border-amber-500/30 text-amber-300 transition-colors text-left ${
+              forecastVal > 0 ? 'hover:bg-amber-950/55 cursor-pointer' : 'opacity-65 cursor-default'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 font-bold text-xs">
+              <TrendingDown className="w-4 h-4 text-amber-400" />
+              <span>DESPESAS PREVISTAS</span>
+              {forecastCount > 0 && (
+                <span className="text-[10px] font-medium px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-300">
+                  {forecastCount}
+                </span>
+              )}
+            </div>
+            <span className="text-xs font-black tabular-nums text-amber-400">
+              {forecastVal > 0 ? formatCurrency(forecastVal) : 'R$ 0,00'}
+            </span>
+          </button>
+        );
+      })()}
 
       {/* 4.5 Seção Vertical: INVESTIMENTOS */}
       {(activeTab === 'all' || activeTab === 'investment' || activeTab === 'compare') && (
