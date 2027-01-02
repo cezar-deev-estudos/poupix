@@ -40,7 +40,7 @@ import {
 type ProjectionMode = '6m' | '12m' | 'year';
 
 export const CashFlowProjectionView: React.FC = () => {
-  const { summary, transactions, creditCards, userId, isReadOnly } = useFinance();
+  const { summary, transactions, creditCards, categories, userId, isReadOnly } = useFinance();
   const [mode, setMode] = useState<ProjectionMode>('year');
   const [selectedYear, setSelectedYear] = useState<number>(() => new Date().getFullYear());
 
@@ -70,10 +70,10 @@ export const CashFlowProjectionView: React.FC = () => {
   // Projeção atual (tempo real)
   const projections = useMemo(() => {
     if (mode === 'year') {
-      return calculateCashFlowProjections(summary.totalBalance, transactions, 12, selectedYear, creditCards);
+      return calculateCashFlowProjections(summary.totalBalance, transactions, 12, selectedYear, creditCards, categories);
     }
-    return calculateCashFlowProjections(summary.totalBalance, transactions, mode === '6m' ? 6 : 12, undefined, creditCards);
-  }, [summary.totalBalance, transactions, creditCards, mode, selectedYear]);
+    return calculateCashFlowProjections(summary.totalBalance, transactions, mode === '6m' ? 6 : 12, undefined, creditCards, categories);
+  }, [summary.totalBalance, transactions, creditCards, categories, mode, selectedYear]);
 
   const activeBaseline = useMemo(
     () => baselines.find(b => b.id === selectedBaselineId) || null,

@@ -278,13 +278,13 @@ export const MobileTransactionsView: React.FC<MobileTransactionsViewProps> = ({
   // Cálculos de Receitas (pendentes, recebidas e total)
   const pendingIncome = useMemo(() => {
     return baseTransactions
-      .filter((t) => t.type === 'income' && !t.paid)
+      .filter((t) => (t.type === 'income' || (t.type === 'transfer' && t.countTransferAsIncome)) && !t.paid)
       .reduce((acc, t) => acc + t.amount, 0);
   }, [baseTransactions]);
 
   const paidIncome = useMemo(() => {
     return baseTransactions
-      .filter((t) => t.type === 'income' && t.paid)
+      .filter((t) => (t.type === 'income' || (t.type === 'transfer' && t.countTransferAsIncome)) && t.paid)
       .reduce((acc, t) => acc + t.amount, 0);
   }, [baseTransactions]);
 

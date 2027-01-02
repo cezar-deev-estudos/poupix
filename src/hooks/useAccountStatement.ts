@@ -3,7 +3,7 @@
 import React, { useMemo } from 'react';
 import { Account, Transaction } from '@/types/finance';
 import { isSameId } from '@/lib/invoiceHelpers';
-import { getAccountMonthlyStartingBalance } from '@/lib/accountBalance';
+import { calculateAccountMonthlyBalance } from '@/lib/accountBalance';
 
 export interface RunningBalanceTransaction extends Transaction {
   runningBalance: number;
@@ -52,8 +52,13 @@ export function useAccountStatement(
       return (a.createdAt || '').localeCompare(b.createdAt || '');
     });
 
-    // 3. Saldo inicial do mês ("Iniciando o Mês" definido pelo usuário para esta conta e mês; padrão R$ 0,00)
-    const baseInitial = getAccountMonthlyStartingBalance(account, selectedYear, selectedMonth);
+    // 3. Saldo inicial do mês (considera valor manual ou herda fechamento do mês anterior automaticamente)
+    const { startingBalance: baseInitial } = calculateAccountMonthlyBalance(
+      account,
+      transactions,
+      selectedYear,
+      selectedMonth
+    );
 
     // 4. Calcular saldo progressivo linha a linha no mês
     let running = baseInitial;

@@ -8,7 +8,8 @@ import { MoneyInput } from './MoneyInput';
 import { QuickDateSelector } from './QuickDateSelector';
 import { TagsChipSelector } from './TagsChipSelector';
 import { AccountSelectorDropdown } from './AccountSelectorDropdown';
-import { Pin, Trash2, FileText, Copy } from 'lucide-react';
+import { CategorySelectorDropdown } from './CategorySelectorDropdown';
+import { Pin, Trash2, FileText, Copy, TrendingUp } from 'lucide-react';
 
 interface TransferFormProps {
   initialData?: Transaction | null;
@@ -27,13 +28,20 @@ export const TransferForm: React.FC<TransferFormProps> = ({
   onClone,
   onToggleDetails,
 }) => {
-  const { accounts } = useFinance();
+  const { accounts, categories } = useFinance();
+  const incomeCategories = categories.filter(c => c.type === 'income' && !c.isArchived);
 
   const [amount, setAmount] = useState(initialData?.amount ? initialData.amount.toString() : '');
   const [date, setDate] = useState(initialData?.date || getLocalDateString());
   const [accountId, setAccountId] = useState(initialData?.accountId || accounts[0]?.id || '');
   const [destinationAccountId, setDestinationAccountId] = useState(
     initialData?.destinationAccountId || accounts.find(a => a.id !== accounts[0]?.id)?.id || accounts[1]?.id || ''
+  );
+  const [countTransferAsIncome, setCountTransferAsIncome] = useState(Boolean(initialData?.countTransferAsIncome));
+  const [categoryId, setCategoryId] = useState(
+    initialData?.countTransferAsIncome && initialData?.categoryId
+      ? initialData.categoryId
+      : incomeCategories[0]?.id || ''
   );
 
   // Coluna "Mais detalhes"
@@ -53,6 +61,10 @@ export const TransferForm: React.FC<TransferFormProps> = ({
       setTags(initialData.tags || []);
       setNotes(initialData.notes || '');
       setIsRecurring(Boolean(initialData.isRecurring));
+      setCountTransferAsIncome(Boolean(initialData.countTransferAsIncome));
+      if (initialData.countTransferAsIncome && initialData.categoryId) {
+        setCategoryId(initialData.categoryId);
+      }
     }
   }, [initialData, accounts]);
 
@@ -81,7 +93,8 @@ export const TransferForm: React.FC<TransferFormProps> = ({
         amount: numAmount,
         date,
         type: 'transfer',
-        categoryId: 'cat-other-exp',
+        categoryId: countTransferAsIncome && categoryId ? categoryId : 'cat-other-exp',
+        countTransferAsIncome,
         accountId,
         destinationAccountId,
         paid: true,
@@ -146,6 +159,44 @@ export const TransferForm: React.FC<TransferFormProps> = ({
             variant="blue"
             label="Conta de destino (Entra em)"
           />
+
+          {/* Opção: Considerar como Receita no balanço */}
+          <div className="space-y-3 pt-1">
+            <div className="flex items-center justify-between py-2 border-y border-slate-800/80">
+              <span className="text-xs text-slate-300 flex items-center gap-2">
+                <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
+                Considerar como Receita no balanço
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !countTransferAsIncome;
+                  setCountTransferAsIncome(next);
+                  if (next && !categoryId && incomeCategories[0]?.id) {
+                    setCategoryId(incomeCategories[0].id);
+                  }
+                }}
+                className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer ${
+                  countTransferAsIncome ? 'bg-emerald-500' : 'bg-slate-800'
+                }`}
+              >
+                <span
+                  className={`block w-4 h-4 rounded-full bg-white transition-transform ${
+                    countTransferAsIncome ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {countTransferAsIncome && (
+              <CategorySelectorDropdown
+                categories={incomeCategories}
+                selectedCategoryId={categoryId}
+                onSelectCategory={setCategoryId}
+                variant="emerald"
+              />
+            )}
+          </div>
 
           {/* Observação (Altura de 1 linha) */}
           <div className="flex items-center gap-2 border-b border-slate-800/80 pb-2">

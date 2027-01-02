@@ -373,7 +373,9 @@ export const MobileAnnualReportView: React.FC<MobileAnnualReportViewProps> = ({ 
       const isInvestmentCat = matchedCat?.type === 'investment' ||
         (matchedCat?.parentId && activeCategories.find(p => isSameId(p.id, matchedCat.parentId))?.type === 'investment');
 
-      if (tx.type === 'income') {
+      if (tx.type === 'transfer' && !tx.countTransferAsIncome) return;
+
+      if (tx.type === 'income' || (tx.type === 'transfer' && tx.countTransferAsIncome)) {
         monthlyIncomeTotals[txMonth] += tx.amount;
         if (!isEffectivelyPaid && tx.amount > 0) monthlyIncomePending[txMonth] += tx.amount;
       } else if (isInvestmentCat) {

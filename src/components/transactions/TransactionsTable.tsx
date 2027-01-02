@@ -334,7 +334,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
     let income = 0;
     let expense = 0;
     sortedTransactions.forEach(tx => {
-      if (tx.type === 'income') {
+      if (tx.type === 'income' || (tx.type === 'transfer' && tx.countTransferAsIncome)) {
         income += tx.amount || 0;
       } else if (tx.type === 'expense') {
         expense += tx.amount || 0;

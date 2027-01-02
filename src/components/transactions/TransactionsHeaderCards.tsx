@@ -65,13 +65,13 @@ export const TransactionsHeaderCards: React.FC<TransactionsHeaderCardsProps> = (
   // Cálculos de Receitas (pendentes, recebidas e total)
   const pendingIncome = useMemo(() => {
     return filteredTransactions
-      .filter((t) => t.type === 'income' && !t.ignoreInTotals && !t.paid)
+      .filter((t) => (t.type === 'income' || (t.type === 'transfer' && t.countTransferAsIncome)) && !t.ignoreInTotals && !t.paid)
       .reduce((acc, t) => acc + t.amount, 0);
   }, [filteredTransactions]);
 
   const paidIncome = useMemo(() => {
     return filteredTransactions
-      .filter((t) => t.type === 'income' && !t.ignoreInTotals && t.paid)
+      .filter((t) => (t.type === 'income' || (t.type === 'transfer' && t.countTransferAsIncome)) && !t.ignoreInTotals && t.paid)
       .reduce((acc, t) => acc + t.amount, 0);
   }, [filteredTransactions]);
 

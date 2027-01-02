@@ -91,6 +91,7 @@ export interface Transaction {
   categoryId: string;
   accountId?: string; // Para despesa/receita de conta corrente
   destinationAccountId?: string; // Para transferências
+  countTransferAsIncome?: boolean; // Permite que uma transferência conte como receita (ex: resgate de reserva)
   creditCardId?: string; // Se foi lançado no cartão de crédito
   paid: boolean;
   tags?: string[];

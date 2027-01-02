@@ -1,5 +1,6 @@
-import { CreditCard, Transaction, CashFlowMonthProjection } from '@/types/finance';
+import { Category, CreditCard, Transaction, CashFlowMonthProjection } from '@/types/finance';
 import { getTransactionInvoicePeriod, isSameId } from './invoiceHelpers';
+import { reconcileAllDecreasingExpenses } from './decreasingExpenses';
 
 const MONTH_NAMES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 const INVOICE_PAYMENT_REGEX = /^Pagamento de Fatura\s*-\s*/i;
@@ -17,14 +18,18 @@ export function calculateCashFlowProjections(
   transactions: Transaction[],
   projectionMonthsCount: number = 12,
   targetCalendarYear?: number,
-  creditCards: CreditCard[] = []
+  creditCards: CreditCard[] = [],
+  categories: Category[] = []
 ): CashFlowMonthProjection[] {
   const now = new Date();
   const currentMonth = now.getMonth();
   const currentYear = now.getFullYear();
 
-  const validTransactions = transactions.filter(
-    t => !t.ignoreInTotals && t.type !== 'transfer' && !INVOICE_PAYMENT_REGEX.test(t.description || '')
+  // Mesma reconciliação de despesas previstas/decrescentes usada na Matriz Horizontal Anual
+  const reconciledTransactions = reconcileAllDecreasingExpenses(transactions, creditCards, categories);
+
+  const validTransactions = reconciledTransactions.filter(
+    t => !t.ignoreInTotals && (t.type !== 'transfer' || t.countTransferAsIncome) && !INVOICE_PAYMENT_REGEX.test(t.description || '')
   );
 
   // 1. Identificar transações recorrentes ativas
@@ -69,7 +74,7 @@ export function calculateCashFlowProjections(
     let realCardInvoice = 0;
 
     monthTxs.forEach(t => {
-      if (t.type === 'income') {
+      if (t.type === 'income' || (t.type === 'transfer' && t.countTransferAsIncome)) {
         realIncome += t.amount;
       } else if (t.type === 'expense') {
         if (t.creditCardId) {

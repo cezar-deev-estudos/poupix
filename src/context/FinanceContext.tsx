@@ -723,7 +723,7 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     filteredTransactions.forEach(t => {
       if (t.ignoreInTotals) return;
       if (/^Pagamento de Fatura\s*-\s*/i.test(t.description)) return;
-      if (t.type === 'income') {
+      if (t.type === 'income' || (t.type === 'transfer' && t.countTransferAsIncome)) {
         expectedMonthlyIncome += t.amount;
         monthlyIncome += t.amount;
       } else if (t.type === 'expense') {
