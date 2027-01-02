@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { AnnualBudgetBaseline } from '@/types/finance';
-import { Camera, RefreshCw, Plus, Trash2, X, AlertCircle } from 'lucide-react';
+import { Camera, RefreshCw, Plus, Trash2, X, AlertCircle, Pencil, Check, Star } from 'lucide-react';
 
 interface BaselineManageModalProps {
   isOpen: boolean;
@@ -15,6 +15,9 @@ interface BaselineManageModalProps {
   onSaveSnapshot: (type: 'original' | 'revision', notes?: string) => Promise<void>;
   onOverwriteSnapshot: (baselineId: string) => Promise<void>;
   onDeleteBaseline: (baselineId: string) => Promise<void>;
+  onRenameBaseline: (baselineId: string, newTitle: string) => Promise<void>;
+  onPromoteToOriginal: (baselineId: string) => Promise<void>;
+  onToggleDefaultCompare: (baselineId: string | null) => Promise<void>;
 }
 
 export const BaselineManageModal: React.FC<BaselineManageModalProps> = ({
@@ -28,16 +31,24 @@ export const BaselineManageModal: React.FC<BaselineManageModalProps> = ({
   onSaveSnapshot,
   onOverwriteSnapshot,
   onDeleteBaseline,
+  onRenameBaseline,
+  onPromoteToOriginal,
+  onToggleDefaultCompare,
 }) => {
   const [actionTab, setActionTab] = useState<'save' | 'manage'>(initialTab);
   const [snapshotType, setSnapshotType] = useState<'original' | 'revision'>('revision');
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState('');
 
   React.useEffect(() => {
     if (isOpen) {
       setActionTab(initialTab);
+      setEditingId(null);
+      setEditingTitle('');
+      setDeletingId(null);
     }
   }, [isOpen, initialTab]);
 
@@ -73,10 +84,49 @@ export const BaselineManageModal: React.FC<BaselineManageModalProps> = ({
   };
 
   const handleDelete = async (id: string) => {
+    const target = baselines.find(b => b.id === id);
+    if (!target || target.type === 'original') return;
     setIsSubmitting(true);
     try {
       await onDeleteBaseline(id);
       setDeletingId(null);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSaveRename = async (id: string) => {
+    const trimmed = editingTitle.trim();
+    if (!trimmed) return;
+    setIsSubmitting(true);
+    try {
+      await onRenameBaseline(id, trimmed);
+      setEditingId(null);
+      setEditingTitle('');
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handlePromote = async (id: string) => {
+    setIsSubmitting(true);
+    try {
+      await onPromoteToOriginal(id);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleToggleDefaultCompare = async (id: string, currentlyDefault: boolean) => {
+    setIsSubmitting(true);
+    try {
+      await onToggleDefaultCompare(currentlyDefault ? null : id);
     } catch (err) {
       console.error(err);
     } finally {
@@ -157,7 +207,7 @@ export const BaselineManageModal: React.FC<BaselineManageModalProps> = ({
                   }`}
                 >
                   <div className="font-bold flex items-center justify-between">
-                    <span>Base Original</span>
+                    <span>Base Inicial</span>
                     {originalBaseline && (
                       <span className="text-[10px] text-amber-400 font-normal">Já existe</span>
                     )}
@@ -179,7 +229,7 @@ export const BaselineManageModal: React.FC<BaselineManageModalProps> = ({
                   <div className="font-bold flex items-center justify-between">
                     <span>Nova Revisão</span>
                     <span className="text-[10px] text-teal-300 font-normal">
-                      {revisionBaselines.length}/2 ativas
+                      {revisionBaselines.length}/12 ativas
                     </span>
                   </div>
                   <div className="text-[10px] text-slate-400 mt-1">
@@ -194,19 +244,19 @@ export const BaselineManageModal: React.FC<BaselineManageModalProps> = ({
               <div className="flex items-start gap-2 p-2.5 rounded-xl bg-amber-950/30 border border-amber-500/30 text-amber-300 text-[11px]">
                 <AlertCircle className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
                 <span>
-                  Você já tem uma Base Original para {year}. Salvar como Base Original agora irá{' '}
+                  Você já tem uma Base Inicial para {year}. Salvar como Base Inicial agora irá{' '}
                   <strong>substituir</strong> a foto inicial com os dados atuais da tela.
                 </span>
               </div>
             )}
 
-            {/* Aviso quando já existem 2 revisões */}
-            {snapshotType === 'revision' && revisionBaselines.length >= 2 && (
+            {/* Aviso quando já existem 12 revisões */}
+            {snapshotType === 'revision' && revisionBaselines.length >= 12 && (
               <div className="flex items-start gap-2 p-2.5 rounded-xl bg-teal-950/30 border border-teal-500/30 text-teal-300 text-[11px]">
                 <AlertCircle className="w-4 h-4 shrink-0 text-teal-400 mt-0.5" />
                 <span>
-                  Você já possui 2 revisões ativas. Ao criar uma nova, a revisão mais antiga será{' '}
-                  <strong>automaticamente rotacionada</strong>, mantendo sempre as 2 mais recentes.
+                  Você já possui 12 revisões ativas. Ao criar uma nova, a revisão mais antiga será{' '}
+                  <strong>automaticamente rotacionada</strong>, mantendo sempre as 12 mais recentes.
                 </span>
               </div>
             )}
@@ -262,9 +312,12 @@ export const BaselineManageModal: React.FC<BaselineManageModalProps> = ({
               </div>
             ) : (
               <div className="space-y-2">
-                {baselines.map(b => {
+                {[...baselines]
+                  .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+                  .map(b => {
                   const isActive = activeBaselineId === b.id;
                   const isOriginal = b.type === 'original';
+                  const isDefaultCompare = Boolean(b.isDefaultCompare);
 
                   return (
                     <div
@@ -275,20 +328,72 @@ export const BaselineManageModal: React.FC<BaselineManageModalProps> = ({
                           : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
                       }`}
                     >
+                      <input
+                        type="checkbox"
+                        checked={isDefaultCompare}
+                        disabled={isSubmitting}
+                        onChange={() => handleToggleDefaultCompare(b.id, isDefaultCompare)}
+                        title={
+                          isDefaultCompare
+                            ? 'Padrão ativo no Comparativo (clique para voltar ao mais recente)'
+                            : 'Marcar como padrão ao clicar em Comparativo'
+                        }
+                        className="w-4 h-4 rounded accent-amber-400 cursor-pointer shrink-0 disabled:opacity-50"
+                      />
+
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
                           <span
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
                               isOriginal
                                 ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
                                 : 'bg-teal-500/20 text-teal-300 border border-teal-500/40'
                             }`}
                           >
-                            {isOriginal ? 'Base Original' : `Revisão 0${b.revisionNumber || 1}`}
+                            {isOriginal ? 'Base Inicial' : String(new Date(b.createdAt).getFullYear())}
                           </span>
-                          <span className="font-bold text-white truncate">{b.title}</span>
-                          {isActive && (
-                            <span className="text-[10px] text-teal-400 font-semibold">(Ativo na tela)</span>
+                          {editingId === b.id ? (
+                            <div className="flex items-center gap-1 flex-1 min-w-0">
+                              <input
+                                type="text"
+                                value={editingTitle}
+                                onChange={e => setEditingTitle(e.target.value)}
+                                onKeyDown={e => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handleSaveRename(b.id);
+                                  } else if (e.key === 'Escape') {
+                                    setEditingId(null);
+                                  }
+                                }}
+                                autoFocus
+                                className="flex-1 min-w-0 bg-slate-900 border border-teal-500/70 rounded-lg px-2 py-0.5 text-xs text-white focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                disabled={isSubmitting || !editingTitle.trim()}
+                                onClick={() => handleSaveRename(b.id)}
+                                className="p-1 text-teal-400 hover:bg-teal-500/20 rounded-md cursor-pointer disabled:opacity-50"
+                                title="Salvar nome"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingId(null)}
+                                className="p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded-md cursor-pointer"
+                                title="Cancelar edição"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <>
+                              <span className="font-bold text-white truncate">{b.title}</span>
+                              {isActive && (
+                                <span className="text-[10px] text-teal-400 font-semibold shrink-0">(Ativo na tela)</span>
+                              )}
+                            </>
                           )}
                         </div>
 
@@ -319,6 +424,31 @@ export const BaselineManageModal: React.FC<BaselineManageModalProps> = ({
                           {isActive ? 'Ver Tempo Real' : 'Visualizar'}
                         </button>
 
+                        {!isOriginal && (
+                          <button
+                            type="button"
+                            disabled={isSubmitting}
+                            onClick={() => handlePromote(b.id)}
+                            className="p-1.5 text-slate-400 hover:text-amber-400 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                            title={`Definir como Base Inicial de ${year}`}
+                          >
+                            <Star className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={isSubmitting}
+                          onClick={() => {
+                            setEditingId(b.id);
+                            setEditingTitle(b.title);
+                          }}
+                          className="p-1.5 text-slate-400 hover:text-sky-400 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                          title="Renomear versão"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+
                         <button
                           type="button"
                           onClick={() => handleOverwrite(b.id)}
@@ -330,9 +460,18 @@ export const BaselineManageModal: React.FC<BaselineManageModalProps> = ({
 
                         <button
                           type="button"
-                          onClick={() => handleDelete(b.id)}
-                          className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
-                          title="Excluir versão"
+                          disabled={isOriginal || isSubmitting}
+                          onClick={() => setDeletingId(b.id)}
+                          className={`p-1.5 rounded-lg transition-colors ${
+                            isOriginal
+                              ? 'text-slate-600 cursor-not-allowed opacity-40'
+                              : 'text-slate-400 hover:text-rose-400 hover:bg-slate-800 cursor-pointer'
+                          }`}
+                          title={
+                            isOriginal
+                              ? 'A Base Inicial não pode ser excluída. Defina outra versão como Base Inicial primeiro.'
+                              : 'Excluir versão'
+                          }
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -342,6 +481,41 @@ export const BaselineManageModal: React.FC<BaselineManageModalProps> = ({
                 })}
               </div>
             )}
+
+            {/* Caixa de Confirmação Customizada antes de excluir */}
+            {deletingId && (() => {
+              const targetToDelete = baselines.find(b => b.id === deletingId);
+              if (!targetToDelete) return null;
+              return (
+                <div className="p-3.5 rounded-xl bg-rose-950/40 border border-rose-500/40 space-y-2.5 animate-fadeIn">
+                  <div className="flex items-start gap-2 text-rose-200 text-xs">
+                    <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                    <span>
+                      Tem certeza que deseja excluir permanentemente a versão{' '}
+                      <strong className="text-white">{targetToDelete.title}</strong>?
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      disabled={isSubmitting}
+                      onClick={() => setDeletingId(null)}
+                      className="px-3 py-1.5 text-xs text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSubmitting}
+                      onClick={() => handleDelete(targetToDelete.id)}
+                      className="px-3 py-1.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-500 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {isSubmitting ? 'Excluindo...' : 'Confirmar Exclusão'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         )}
       </div>

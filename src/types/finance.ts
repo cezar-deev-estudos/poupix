@@ -348,6 +348,7 @@ export interface AnnualBudgetBaseline {
     totalInvestment?: number;
     netBalance: number;
   };
+  isDefaultCompare?: boolean;
   createdAt: string;
   updatedAt: string;
 }

@@ -27,6 +27,12 @@ export interface DrilldownPopoverTarget {
   transactions: Transaction[];
   totalAmount: number;
   anchorRect?: PopoverAnchorRect;
+  compareInfo?: {
+    baselineTitle: string;
+    baselineAmount: number;
+    diffAmount: number;
+    isExpense: boolean;
+  };
 }
 
 interface AnnualReportDrilldownPopoverProps {
@@ -261,18 +267,45 @@ export const AnnualReportDrilldownPopover: React.FC<AnnualReportDrilldownPopover
         </div>
 
         {/* Linha Resumo: Período e Valor Total */}
-        <div className="px-3.5 py-2 bg-slate-950/40 border-b border-slate-800/60 flex items-center justify-between text-xs">
-          <span className="font-semibold text-teal-300 bg-teal-500/15 border border-teal-500/30 px-2 py-0.5 rounded-full text-[10.5px]">
-            {target.monthName || 'Período'}
-          </span>
-          <div className="text-right">
-            <span className="font-bold text-white tabular-nums text-sm">
-              {formatCurrency(target.totalAmount)}
+        <div className="px-3.5 py-2 bg-slate-950/40 border-b border-slate-800/60 space-y-1.5 text-xs">
+          <div className="flex items-center justify-between">
+            <span className="font-semibold text-teal-300 bg-teal-500/15 border border-teal-500/30 px-2 py-0.5 rounded-full text-[10.5px]">
+              {target.monthName || 'Período'}
             </span>
-            <span className="text-[10px] text-slate-400 ml-1.5">
-              ({target.transactions.length} {target.transactions.length === 1 ? 'item' : 'itens'})
-            </span>
+            <div className="text-right">
+              <span className="font-bold text-white tabular-nums text-sm">
+                {formatCurrency(target.totalAmount)}
+              </span>
+              <span className="text-[10px] text-slate-400 ml-1.5">
+                ({target.transactions.length} {target.transactions.length === 1 ? 'item' : 'itens'})
+              </span>
+            </div>
           </div>
+
+          {target.compareInfo && (() => {
+            const { baselineTitle, baselineAmount, diffAmount, isExpense } = target.compareInfo;
+            const hasDiff = Math.abs(diffAmount) >= 0.01;
+            const isGood = isExpense ? diffAmount <= 0 : diffAmount >= 0;
+            const diffColor = !hasDiff ? 'text-slate-400' : isGood ? 'text-emerald-400' : 'text-rose-400';
+            const sign = diffAmount > 0 ? '+' : '';
+            return (
+              <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/60 text-[11px]">
+                <span className="text-amber-300/90 truncate" title={baselineTitle}>
+                  Comparativo ({baselineTitle}):
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
+                  <span className="font-semibold text-amber-300">
+                    {formatCurrency(baselineAmount)}
+                  </span>
+                  {hasDiff && (
+                    <span className={`text-[10px] font-semibold ${diffColor}`}>
+                      ({sign}{formatCurrency(diffAmount)})
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Lista de Transações: Rolagem ativada APENAS se houver mais de 10 itens */}

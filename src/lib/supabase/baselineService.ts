@@ -15,6 +15,7 @@ function mapBaselineFromDb(row: any): AnnualBudgetBaseline {
     notes: row.notes,
     matrixSnapshot: row.matrix_snapshot,
     summaryTotals: row.summary_totals,
+    isDefaultCompare: Boolean(row.is_default_compare),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -54,7 +55,7 @@ export async function fetchBaselinesByYear(
 
 /**
  * Salva ou atualiza um snapshot (Base Original ou Revisão) no Supabase.
- * Garante a regra de negócio de no máximo 2 revisões ativas por ano.
+ * Garante a regra de negócio de no máximo 12 revisões ativas por ano.
  */
 export async function saveBudgetBaseline(
   userId: string,
@@ -64,13 +65,13 @@ export async function saveBudgetBaseline(
     const supabase = getSupabaseClient();
     if (!supabase) return null;
 
-    // Se for uma nova revisão, verificar se já existem 2 revisões
+    // Se for uma nova revisão, verificar se já existem 12 revisões
     if (baselineData.type === 'revision') {
       const existing = await fetchBaselinesByYear(userId, baselineData.year);
       const existingRevisions = existing.filter(b => b.type === 'revision');
 
-      // Se já existirem 2 revisões, remove a mais antiga (rotação automática)
-      if (existingRevisions.length >= 2) {
+      // Se já existirem 12 revisões, remove a mais antiga (rotação automática)
+      if (existingRevisions.length >= 12) {
         // Ordena pela data de criação mais antiga
         const sortedOldest = [...existingRevisions].sort(
           (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
@@ -148,6 +149,123 @@ export async function updateBudgetBaseline(
     return true;
   } catch (err) {
     console.error('[baselineService] Falha inesperada ao atualizar baseline:', err);
+    return false;
+  }
+}
+
+/**
+ * Promove uma revisão existente para "Base Original" do ano,
+ * rebaixando a Base Original anterior (se existir) para revisão.
+ */
+export async function promoteBaselineToOriginal(
+  userId: string,
+  year: number,
+  targetBaselineId: string
+): Promise<boolean> {
+  try {
+    const supabase = getSupabaseClient();
+    if (!supabase) return false;
+
+    const existing = await fetchBaselinesByYear(userId, year);
+    const target = existing.find(b => b.id === targetBaselineId);
+    if (!target || target.type === 'original') return true;
+
+    const currentOriginal = existing.find(b => b.type === 'original' && b.id !== targetBaselineId);
+    const nowIso = new Date().toISOString();
+
+    if (currentOriginal) {
+      const usedNumbers = new Set(
+        existing
+          .filter(b => b.type === 'revision' && b.id !== targetBaselineId)
+          .map(b => b.revisionNumber || 0)
+      );
+      let nextRevNum = 1;
+      while (usedNumbers.has(nextRevNum) && nextRevNum < 12) {
+        nextRevNum++;
+      }
+
+      const { error: demoteError } = await (supabase
+        .from('annual_budget_baselines') as any)
+        .update({
+          type: 'revision',
+          revision_number: nextRevNum,
+          updated_at: nowIso,
+        })
+        .eq('id', currentOriginal.id);
+
+      if (demoteError) {
+        console.error('[baselineService] Erro ao rebaixar Base Original anterior:', demoteError);
+        return false;
+      }
+    }
+
+    const { error: promoteError } = await (supabase
+      .from('annual_budget_baselines') as any)
+      .update({
+        type: 'original',
+        revision_number: null,
+        updated_at: nowIso,
+      })
+      .eq('id', targetBaselineId);
+
+    if (promoteError) {
+      console.error('[baselineService] Erro ao promover revisão para Base Original:', promoteError);
+      return false;
+    }
+
+    return true;
+  } catch (err) {
+    console.error('[baselineService] Falha inesperada ao promover baseline:', err);
+    return false;
+  }
+}
+
+/**
+ * Define (ou limpa) qual versão será exibida por padrão ao abrir o modo Comparativo.
+ */
+export async function setDefaultCompareBaseline(
+  userId: string,
+  year: number,
+  targetBaselineId: string | null
+): Promise<boolean> {
+  try {
+    const supabase = getSupabaseClient();
+    if (!supabase) return false;
+
+    const nowIso = new Date().toISOString();
+
+    const { error: clearError } = await (supabase
+      .from('annual_budget_baselines') as any)
+      .update({
+        is_default_compare: false,
+        updated_at: nowIso,
+      })
+      .eq('user_id', userId)
+      .eq('year', year);
+
+    if (clearError) {
+      console.error('[baselineService] Erro ao limpar padrão comparativo:', clearError);
+      return false;
+    }
+
+    if (targetBaselineId) {
+      const { error: setError } = await (supabase
+        .from('annual_budget_baselines') as any)
+        .update({
+          is_default_compare: true,
+          updated_at: nowIso,
+        })
+        .eq('id', targetBaselineId);
+
+      if (setError) {
+        console.error('[baselineService] Erro ao definir padrão comparativo:', setError);
+        return false;
+      }
+    }
+
+    return true;
+  } catch (err) {
+    console.error('[baselineService] Falha inesperada ao definir padrão comparativo:', err);
     return false;
   }
 }

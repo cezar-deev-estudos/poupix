@@ -1,13 +1,13 @@
 'use client';
 
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useFinance } from '@/context/FinanceContext';
 import { Category, AnnualBudgetBaseline, Transaction } from '@/types/finance';
 import { formatCurrency } from '@/lib/utils';
 import { reconcileAllDecreasingExpenses, getMatchingNanoName, normalizeKey } from '@/lib/decreasingExpenses';
 import { getTransactionInvoicePeriod, isSameId } from '@/lib/invoiceHelpers';
 import { calculateAccountMonthlyBalance } from '@/lib/accountBalance';
-import { fetchBaselinesByYear, saveBudgetBaseline, updateBudgetBaseline, deleteBudgetBaseline } from '@/lib/supabase/baselineService';
+import { fetchBaselinesByYear, saveBudgetBaseline, updateBudgetBaseline, deleteBudgetBaseline, promoteBaselineToOriginal, setDefaultCompareBaseline } from '@/lib/supabase/baselineService';
 import { loadUserPreferencesFromSupabase, upsertUserPreferencesToSupabase } from '@/lib/supabase/syncService';
 import { BaselineManageModal } from './BaselineManageModal';
 import { AnnualReportDrilldownPopover, DrilldownPopoverTarget } from './AnnualReportDrilldownPopover';
@@ -163,14 +163,18 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
 
   const isCompareMode = activeTab === 'compare';
 
-  // Baseline ativa para comparação (ou a selecionada explicitamente, ou a Base Original por padrão)
+  // Baseline ativa para comparação (selecionada explicitamente, marcada como padrão ou o item salvo mais atual)
   const effectiveCompareBaseline = useMemo(() => {
     if (compareBaselineId) {
       const found = baselines.find(b => b.id === compareBaselineId);
       if (found) return found;
     }
-    const original = baselines.find(b => b.type === 'original');
-    return original || baselines[0] || null;
+    const defaultItem = baselines.find(b => b.isDefaultCompare);
+    if (defaultItem) return defaultItem;
+    const sorted = [...baselines].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+    return sorted[0] || null;
   }, [baselines, compareBaselineId]);
 
   // Mapa de busca rápida por categoria/sub/nano na baseline comparativa
@@ -334,14 +338,12 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
       reportYear * 12 + m <= maxVisibleAbsoluteMonth
     ));
     const investmentAccumulatedByMonth: (number | null)[] = [];
-    let runningInvAcc = 0;
     let lastVisibleInvBal = 0;
     for (let m = 0; m < 12; m++) {
       if (investmentVisibleByMonth[m]) {
         const val = investmentTotalByMonth[m] || 0;
         lastVisibleInvBal = val;
-        runningInvAcc = Number((runningInvAcc + val).toFixed(2));
-        investmentAccumulatedByMonth.push(runningInvAcc);
+        investmentAccumulatedByMonth.push(val);
       } else {
         investmentAccumulatedByMonth.push(null);
       }
@@ -357,7 +359,7 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
       investmentClosingTotal: investmentVisibleByMonth[refMonthIdx]
         ? (investmentTotalByMonth[refMonthIdx] || 0)
         : lastVisibleInvBal,
-      investmentAccumulatedTotal: runningInvAcc,
+      investmentAccumulatedTotal: lastVisibleInvBal,
       refMonthIdx,
     };
   }, [accounts, transactions, reportYear, isCurrentYear, currentMonthIndex]);
@@ -755,6 +757,31 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
 
     const monthLabel = mIdx !== undefined ? `${MONTH_SHORT_NAMES[mIdx]}/${reportYear}` : `Ano ${reportYear}`;
 
+    let compareInfo: DrilldownPopoverTarget['compareInfo'];
+    if (isCompareMode && compareLookup && effectiveCompareBaseline) {
+      let baseEntry: { monthly: number[]; total: number } | undefined;
+      if (nanoName && subCat) {
+        baseEntry = compareLookup.nanoMap[`${subCat.id}_${normalizeKey(nanoName)}`];
+      } else if (subCat) {
+        baseEntry = compareLookup.subMap[subCat.id];
+      } else if (parentCat) {
+        baseEntry = compareLookup.catMap[parentCat.id];
+      }
+      const baselineAmount = baseEntry
+        ? (mIdx !== undefined ? (baseEntry.monthly[mIdx] || 0) : (baseEntry.total || 0))
+        : 0;
+      const targetCatId = subCat?.id || parentCat?.id;
+      const isExpense = targetCatId
+        ? categories.find(c => isSameId(c.id, targetCatId))?.type === 'expense'
+        : false;
+      compareInfo = {
+        baselineTitle: effectiveCompareBaseline.title,
+        baselineAmount,
+        diffAmount: options.amount - baselineAmount,
+        isExpense,
+      };
+    }
+
     setDrilldownTarget({
       parentCategoryName: parentCat?.name,
       subcategoryName: subCat?.name,
@@ -765,8 +792,9 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
       transactions: filtered,
       totalAmount: options.amount,
       anchorRect,
+      compareInfo,
     });
-  }, [transactions, creditCards, categories, reportYear]);
+  }, [transactions, creditCards, categories, reportYear, isCompareMode, compareLookup, effectiveCompareBaseline]);
 
   // Resumo informativo mês a mês de Despesas Previstas (restantes / decrescentes) do ano
   const forecastMonthlySummary = useMemo(() => {
@@ -1282,10 +1310,10 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
     };
 
     const existingRevisions = baselines.filter(b => b.type === 'revision');
-    const revisionNumber = type === 'revision' ? (existingRevisions.length >= 2 ? 2 : existingRevisions.length + 1) : null;
+    const revisionNumber = type === 'revision' ? (existingRevisions.length >= 12 ? 12 : existingRevisions.length + 1) : null;
     const title = type === 'original'
       ? `Plano Original ${reportYear}`
-      : `Revisão 0${revisionNumber || 1} - ${new Date().toLocaleDateString('pt-BR')}`;
+      : `Revisão - ${new Date().toLocaleDateString('pt-BR')}`;
 
     // Se já existe uma base original e estamos salvando como original, sobrescreve a existente
     const existingOriginal = baselines.find(b => b.type === 'original');
@@ -1319,6 +1347,38 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
 
     await loadYearBaselines();
   };
+
+  // Congelamento automático mensal (a partir do dia 01 de cada mês, 1x por mês)
+  const autoMonthlySnapshotRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!userId || transactions.length === 0) return;
+    const now = new Date();
+    if (reportYear !== now.getFullYear()) return;
+    const monthKey = `${userId}_${now.getFullYear()}_${now.getMonth()}`;
+    if (autoMonthlySnapshotRef.current === monthKey) return;
+    autoMonthlySnapshotRef.current = monthKey;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const existing = await fetchBaselinesByYear(userId, reportYear);
+        if (cancelled) return;
+        const alreadyHasThisMonth = existing.some(b => {
+          const d = new Date(b.createdAt);
+          return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+        });
+        if (!alreadyHasThisMonth) {
+          await handleSaveSnapshot('revision', 'Congelamento automático mensal');
+        }
+      } catch (err) {
+        console.error('[AnnualMatrixReportView] Falha no congelamento automático mensal:', err);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, reportYear, transactions.length]);
 
   // Atualizar snapshot existente com os dados atuais da tela
   const handleOverwriteSnapshot = async (id: string) => {
@@ -1404,6 +1464,27 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
     if (selectedBaselineId === id) {
       setSelectedBaselineId(null);
     }
+    await loadYearBaselines();
+  };
+
+  // Renomear snapshot no Supabase
+  const handleRenameBaseline = async (id: string, newTitle: string) => {
+    await updateBudgetBaseline(id, { title: newTitle });
+    await loadYearBaselines();
+  };
+
+  // Promover revisão para Base Original do ano
+  const handlePromoteToOriginal = async (id: string) => {
+    if (!userId) return;
+    await promoteBaselineToOriginal(userId, reportYear, id);
+    await loadYearBaselines();
+  };
+
+  // Definir (ou limpar) item padrão do modo Comparativo
+  const handleToggleDefaultCompare = async (id: string | null) => {
+    if (!userId) return;
+    await setDefaultCompareBaseline(userId, reportYear, id);
+    setCompareBaselineId(null);
     await loadYearBaselines();
   };
 
@@ -1509,6 +1590,7 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
               type="button"
               onClick={() => {
                 setActiveTab('compare');
+                setCompareBaselineId(null);
                 if (selectedBaselineId) setSelectedBaselineId(null);
               }}
               className={`px-3 py-1.5 rounded-lg font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
@@ -1596,7 +1678,7 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
               )}
               <span>
                 {activeBaseline
-                  ? (activeBaseline.type === 'original' ? 'Base Original' : `Rev 0${activeBaseline.revisionNumber || 1}`)
+                  ? (activeBaseline.type === 'original' ? 'Base Inicial' : String(new Date(activeBaseline.createdAt).getFullYear()))
                   : `Visualizar (${baselines.length})`}
               </span>
             </button>
@@ -1635,11 +1717,13 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
                   onChange={(e) => setCompareBaselineId(e.target.value)}
                   className="bg-transparent text-amber-300 font-bold text-xs focus:outline-none cursor-pointer"
                 >
-                  {baselines.map(b => (
-                    <option key={b.id} value={b.id} className="bg-slate-900 text-white">
-                      {b.title}
-                    </option>
-                  ))}
+                  {[...baselines]
+                    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+                    .map(b => (
+                      <option key={b.id} value={b.id} className="bg-slate-900 text-white">
+                        {b.title}
+                      </option>
+                    ))}
                 </select>
               </div>
             ) : (
@@ -3094,6 +3178,9 @@ export const AnnualMatrixReportView: React.FC<AnnualMatrixReportViewProps> = ({ 
         onSaveSnapshot={handleSaveSnapshot}
         onOverwriteSnapshot={handleOverwriteSnapshot}
         onDeleteBaseline={handleDeleteBaseline}
+        onRenameBaseline={handleRenameBaseline}
+        onPromoteToOriginal={handlePromoteToOriginal}
+        onToggleDefaultCompare={handleToggleDefaultCompare}
       />
 
       {/* Card Flutuante Popover de Lançamentos Reais (Drilldown) */}
